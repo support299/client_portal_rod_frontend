@@ -5,6 +5,13 @@ import { fetchUsers, updateUser } from '../../api/admin'
 
 const PAGE_SIZE = 25
 
+// The ?role= value and the wording for each account type filter
+const ACCOUNT_TYPES = {
+  all: { label: 'All', role: 'borrower,broker', one: 'account', many: 'accounts' },
+  broker: { label: 'Brokers', role: 'broker', one: 'broker', many: 'brokers' },
+  borrower: { label: 'Borrowers', role: 'borrower', one: 'borrower', many: 'borrowers' },
+}
+
 const inputClass =
   'mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-emerald-400 focus:outline-none'
 
@@ -19,8 +26,10 @@ function errorMessage(err) {
   return err?.message || 'Request failed'
 }
 
-// Borrowers are created by converting opportunities, so this only edits them; role is never sent
+// Edits a borrower or broker account (accounts aren't created here); role is never sent
 function EditBorrowerModal({ borrower, brokers, onClose, onSaved }) {
+  const isBroker = borrower.role === 'broker'
+  const title = isBroker ? 'Edit Broker' : 'Edit Borrower'
   const [form, setForm] = useState({
     first_name: borrower.first_name ?? '',
     last_name: borrower.last_name ?? '',
@@ -76,12 +85,12 @@ function EditBorrowerModal({ borrower, brokers, onClose, onSaved }) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Edit borrower"
+        aria-label={title}
         className="max-h-full w-full max-w-md overflow-y-auto rounded-xl bg-white p-5 shadow-xl sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-slate-900">Edit Borrower</h2>
+          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -141,28 +150,30 @@ function EditBorrowerModal({ borrower, brokers, onClose, onSaved }) {
               className={inputClass}
             />
           </div>
-          <div>
-            <label htmlFor="borrower-broker" className="text-xs font-medium text-slate-500">Broker</label>
-            <select
-              id="borrower-broker"
-              name="broker"
-              value={form.broker}
-              onChange={handleChange}
-              className={`${inputClass} bg-white`}
-            >
-              <option value="">No broker</option>
-              {/* Keep the current broker selectable even if deactivated (not in the active list) */}
-              {borrower.broker != null && !brokers.some((b) => b.id === borrower.broker) && (
-                <option value={borrower.broker}>{borrower.broker_name || `Broker #${borrower.broker}`}</option>
-              )}
-              {brokers.map((b) => (
-                <option key={b.id} value={b.id}>{b.full_name?.trim() || b.email}</option>
-              ))}
-            </select>
-            <p className="mt-1 text-xs text-slate-400">
-              The broker sees and manages all of this borrower&apos;s loans.
-            </p>
-          </div>
+          {!isBroker && (
+            <div>
+              <label htmlFor="borrower-broker" className="text-xs font-medium text-slate-500">Broker</label>
+              <select
+                id="borrower-broker"
+                name="broker"
+                value={form.broker}
+                onChange={handleChange}
+                className={`${inputClass} bg-white`}
+              >
+                <option value="">No broker</option>
+                {/* Keep the current broker selectable even if deactivated (not in the active list) */}
+                {borrower.broker != null && !brokers.some((b) => b.id === borrower.broker) && (
+                  <option value={borrower.broker}>{borrower.broker_name || `Broker #${borrower.broker}`}</option>
+                )}
+                {brokers.map((b) => (
+                  <option key={b.id} value={b.id}>{b.full_name?.trim() || b.email}</option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-slate-400">
+                The broker sees and manages all of this borrower&apos;s loans.
+              </p>
+            </div>
+          )}
           <label className="flex items-center gap-2 text-sm text-slate-600">
             <input
               name="is_active"
@@ -206,6 +217,7 @@ export default function BorrowersSection() {
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState('')
   const [activeFilter, setActiveFilter] = useState('')
+  const [accountType, setAccountType] = useState('all')
   const [brokerFilter, setBrokerFilter] = useState('')
   const [brokers, setBrokers] = useState([])
   const [loading, setLoading] = useState(true)
@@ -238,7 +250,8 @@ export default function BorrowersSection() {
     let cancelled = false
     setLoading(true)
     setError('')
-    fetchUsers({ staff: 'false', search, is_active: activeFilter, broker: brokerFilter, page, page_size: PAGE_SIZE })
+    const { role } = ACCOUNT_TYPES[accountType]
+    fetchUsers({ role, search, is_active: activeFilter, broker: brokerFilter, page, page_size: PAGE_SIZE })
       .then((data) => {
         if (cancelled) return
         setBorrowers(data?.results ?? [])
@@ -249,11 +262,13 @@ export default function BorrowersSection() {
     return () => {
       cancelled = true
     }
-  }, [search, activeFilter, brokerFilter, page])
+  }, [search, accountType, activeFilter, brokerFilter, page])
+
+  const { one, many } = ACCOUNT_TYPES[accountType]
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-      <h2 className="text-base font-semibold text-slate-900">Borrower Accounts</h2>
+      <h2 className="text-base font-semibold text-slate-900">Borrower / Broker Accounts</h2>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:w-72">
@@ -267,6 +282,21 @@ export default function BorrowersSection() {
           />
         </div>
         <select
+          value={accountType}
+          onChange={(e) => {
+            setAccountType(e.target.value)
+            // "Clients of this broker" only applies to borrowers
+            setBrokerFilter('')
+            setPage(1)
+          }}
+          aria-label="Filter by account type"
+          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:border-emerald-400 focus:outline-none"
+        >
+          {Object.entries(ACCOUNT_TYPES).map(([value, { label }]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+        <select
           value={activeFilter}
           onChange={(e) => {
             setActiveFilter(e.target.value)
@@ -279,7 +309,7 @@ export default function BorrowersSection() {
           <option value="true">Active</option>
           <option value="false">Inactive</option>
         </select>
-        {brokers.length > 0 && (
+        {accountType !== 'broker' && brokers.length > 0 && (
           <select
             value={brokerFilter}
             onChange={(e) => {
@@ -300,12 +330,10 @@ export default function BorrowersSection() {
       {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
       {loading && borrowers.length === 0 ? (
-        <p className="mt-4 text-sm text-slate-500">Loading borrowers…</p>
+        <p className="mt-4 text-sm text-slate-500">Loading {many}…</p>
       ) : borrowers.length === 0 ? (
         <p className="mt-4 text-sm text-slate-500">
-          {search || activeFilter
-            ? 'No borrowers match these filters.'
-            : 'No borrowers yet. They are created when an opportunity is converted to a loan.'}
+          {search || activeFilter || brokerFilter ? `No ${many} match these filters.` : `No ${many} yet.`}
         </p>
       ) : (
         <ul className={`mt-4 divide-y divide-slate-100 ${loading ? 'opacity-60' : ''}`}>
@@ -323,7 +351,12 @@ export default function BorrowersSection() {
                     {borrower.broker_name}
                   </span>
                 )}
-                {borrower.loan_count > 0 ? (
+                {/* A broker has no loans of their own, only their clients' */}
+                {borrower.role === 'broker' ? (
+                  <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                    Broker
+                  </span>
+                ) : borrower.loan_count > 0 ? (
                   <Link
                     to={`/admin/loans?search=${encodeURIComponent(borrower.email)}`}
                     className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"
@@ -357,7 +390,7 @@ export default function BorrowersSection() {
       {count > 0 && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 text-sm text-slate-500">
           <span>
-            {count} borrower{count === 1 ? '' : 's'} &middot; Page {page} of {pageCount}
+            {count} {count === 1 ? one : many} &middot; Page {page} of {pageCount}
           </span>
           <div className="flex gap-2">
             <button

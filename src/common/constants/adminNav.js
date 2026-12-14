@@ -25,7 +25,7 @@ export const adminNavSections = [
   { id: 'notes', label: 'Messages', icon: StickyNote, path: '/admin/notes' },
   { id: 'crm', label: 'CRM', icon: Building2, path: '/admin/crm' },
   { id: 'users', label: 'Team', icon: Users, path: '/admin/users' },
-  { id: 'borrowers', label: 'Borrowers', icon: Contact, path: '/admin/borrowers' },
+  { id: 'borrowers', label: 'Borrowers / Brokers', icon: Contact, path: '/admin/borrowers' },
 ]
 
 export const adminSectionSubtitles = {
@@ -39,7 +39,7 @@ export const adminSectionSubtitles = {
   notes: 'Client and internal messages, in one place.',
   crm: 'Sync status and deal data from the CRM.',
   users: 'Manage staff accounts.',
-  borrowers: 'Borrower logins created from converted loans.',
+  borrowers: 'Borrower and broker logins.',
 }
 
 export const adminSidebarSections = adminNavSections.filter((s) => s.inSidebar !== false)
