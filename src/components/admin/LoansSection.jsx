@@ -896,7 +896,9 @@ export default function LoansSection() {
                     <StatusBadge loan={loan} />
                   </td>
                   <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(loan.expected_close_date) || '—'}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-slate-600">{formatDate(loan.created_at) || '—'}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-slate-600">
+                    {formatDate(loan.opportunity_created_at || loan.created_at) || '—'}
+                  </td>
                   <td className="px-5 py-2 text-right sm:px-6">
                     {loan.read_only ? (
                       <span className="inline-flex h-8 w-8 items-center justify-center text-slate-300" title="Read-only access">

@@ -9,6 +9,7 @@ import {
   ListChecks,
   BarChart3,
   KeyRound,
+  AlertTriangle,
 } from 'lucide-react'
 
 // `inSidebar: false` keeps a section's route and page heading but moves its link
@@ -18,6 +19,7 @@ export const adminNavSections = [
   { id: 'pipeline', label: 'Pipeline', icon: KanbanSquare, path: '/admin/pipeline', inSidebar: false },
   { id: 'loans', label: 'Loans', icon: Landmark, path: '/admin/loans' },
   { id: 'accessRequests', label: 'Access requests', icon: KeyRound, path: '/admin/access-requests' },
+  { id: 'exceptions', label: 'Exceptions', icon: AlertTriangle, path: '/admin/exceptions' },
   { id: 'reports', label: 'Reports', icon: BarChart3, path: '/admin/reports' },
   { id: 'documentTypes', label: 'Document Types', icon: FileStack, path: '/admin/document-types', inSidebar: false },
   { id: 'notes', label: 'Messages', icon: StickyNote, path: '/admin/notes' },
@@ -30,6 +32,7 @@ export const adminSectionSubtitles = {
   pipeline: 'Every active deal, grouped by stage.',
   loans: 'Every loan converted from the pipeline.',
   accessRequests: 'Teammates asking to see loans they are not assigned to, and the access you have granted.',
+  exceptions: 'Issues and special requests on your deals.',
   reports: 'KPIs and CSV exports for the loans in this dashboard.',
   documentTypes: 'The documents you collect from borrowers, and the checklist every new loan gets.',
   tasks: 'Uploads and draw requests on your loans that are waiting for your review.',

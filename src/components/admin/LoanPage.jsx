@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, ClipboardList, Copy, Eye, Mail, MessageSquare, Pencil, Phone, X } from 'lucide-react'
+import {
+  AlertTriangle, ArrowLeft, Check, ClipboardList, Copy, Eye, Mail, MessageSquare, Pencil, Phone, X,
+} from 'lucide-react'
 import { fetchLoanPage } from '../../api/admin'
 import { fetchLoanChat } from '../../api/chats'
 import { useAuth } from '../../common/auth/AuthContext'
@@ -10,12 +12,14 @@ import { customFieldValue, formatDate } from '../../utils/format'
 import { DetailGroup, DetailRow } from './DetailList'
 import LoanDocuments from './LoanDocuments'
 import LoanDraws from './LoanDraws'
+import { LoanExceptionsModal } from './LoanExceptions'
 import LoanNotes from './LoanNotes'
 import { EditLoanForm, StatusBadge } from './LoansSection'
 import RequestAccessCard from './RequestAccessCard'
 import { TaskModal } from './TasksSection'
 
-// In-page sections, in order; /admin/loans/12#draws scrolls to one
+// In-page sections, in order; /admin/loans/12#draws scrolls to one.
+// #exceptions isn't a section: it opens the Exceptions modal (the Exceptions tab links there).
 const sections = [
   { id: 'overview', label: 'Overview' },
   { id: 'draws', label: 'Draws' },
@@ -246,6 +250,7 @@ export default function LoanPage() {
   const [saving, setSaving] = useState(false)
   const [chatError, setChatError] = useState('')
   const [creatingTask, setCreatingTask] = useState(false)
+  const [showingExceptions, setShowingExceptions] = useState(false)
   // Read-only grantees asking for full access from the page header
   const [upgrading, setUpgrading] = useState(false)
 
@@ -277,11 +282,21 @@ export default function LoanPage() {
     }
   }, [loanId])
 
-  // Scroll to #section once the page has content to scroll to
+  // Scroll to #section once the page has content to scroll to; #exceptions opens the Exceptions modal
   useEffect(() => {
     if (!loan || !hash) return
+    if (hash === '#exceptions') {
+      setShowingExceptions(true)
+      return
+    }
     document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [loan, hash])
+
+  function closeExceptions() {
+    setShowingExceptions(false)
+    // Drop the hash so a refresh doesn't reopen it and the tab's link opens it again
+    if (hash === '#exceptions') navigate({ hash: '' }, { replace: true })
+  }
 
   async function openChat() {
     setChatError('')
@@ -373,6 +388,14 @@ export default function LoanPage() {
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowingExceptions(true)}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />
+              Exceptions
+            </button>
             {!readOnly && (
               <button
                 type="button"
@@ -516,6 +539,10 @@ export default function LoanPage() {
           onClose={() => setCreatingTask(false)}
           onSaved={() => setCreatingTask(false)}
         />
+      )}
+
+      {showingExceptions && (
+        <LoanExceptionsModal loanId={loan.id} loanLabel={loanLabel} readOnly={readOnly} onClose={closeExceptions} />
       )}
     </div>
   )

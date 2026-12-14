@@ -11,6 +11,7 @@ import ReportsSection from './components/admin/ReportsSection'
 import TasksSection from './components/admin/TasksSection'
 import LoanPage from './components/admin/LoanPage'
 import AccessRequestsSection from './components/admin/AccessRequestsSection'
+import ExceptionsSection from './components/admin/ExceptionsSection'
 import DocumentsSection from './components/admin/DocumentsSection'
 import DocumentTypesSection from './components/admin/DocumentTypesSection'
 import MilestonesSection from './components/admin/MilestonesSection'
@@ -52,6 +53,7 @@ function App() {
             <Route path="tasks" element={<TasksSection />} />
             <Route path="loans/:loanId" element={<LoanPage />} />
             <Route path="access-requests" element={<AccessRequestsSection />} />
+            <Route path="exceptions" element={<ExceptionsSection />} />
             <Route path="documents" element={<DocumentsSection />} />
             <Route path="document-types" element={<DocumentTypesSection />} />
             <Route path="milestones" element={<MilestonesSection />} />
