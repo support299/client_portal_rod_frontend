@@ -259,6 +259,15 @@ export default function UsersSection() {
     setFormError('')
     try {
       if (isEditing) {
+        // Changing a broker's role unassigns their borrowers (done by the API), so say how many first
+        const wasBroker = users.find((u) => u.id === editingId)?.role === 'broker'
+        if (wasBroker && payload.role !== 'broker') {
+          const clients = (await fetchUsers({ broker: editingId, page_size: 1 }))?.count ?? 0
+          const who = clients === 1 ? '1 borrower is' : `${clients} borrowers are`
+          if (clients > 0 && !window.confirm(`${who} assigned to this broker and will be unassigned. Continue?`)) {
+            return
+          }
+        }
         const saved = await updateUser(editingId, payload)
         setUsers((list) => list.map((u) => (u.id === saved.id ? saved : u)))
       } else {

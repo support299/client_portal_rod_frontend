@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Pencil, Search, X } from 'lucide-react'
-import { fetchUsers, updateUser } from '../../api/admin'
+import { Link, useNavigate } from 'react-router-dom'
+import { MessageSquare, Pencil, Search, X } from 'lucide-react'
+import { fetchLoans, fetchUsers, updateUser } from '../../api/admin'
+import { chatErrorText, fetchLoanChat, startDirectChat } from '../../api/chats'
 
 const PAGE_SIZE = 25
 
@@ -210,6 +211,151 @@ function EditBorrowerModal({ borrower, brokers, onClose, onSaved }) {
   )
 }
 
+// The loans in a borrower's name, or a broker's clients' loans; picking one opens its chat.
+// A broker can also be messaged directly.
+function UserLoansModal({ account, onClose }) {
+  const isBroker = account.role === 'broker'
+  const name = account.full_name?.trim() || account.email
+  const navigate = useNavigate()
+  const [loans, setLoans] = useState([])
+  const [page, setPage] = useState(1)
+  const [hasMore, setHasMore] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [opening, setOpening] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const onKeyDown = (e) => e.key === 'Escape' && onClose()
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setError('')
+    fetchLoans({ [isBroker ? 'broker' : 'borrower']: account.id, page, page_size: 50 })
+      .then((data) => {
+        if (cancelled) return
+        const results = data?.results ?? []
+        setLoans((prev) => (page === 1 ? results : [...prev, ...results]))
+        setHasMore(Boolean(data?.next))
+      })
+      .catch((err) => !cancelled && setError(errorMessage(err)))
+      .finally(() => !cancelled && setLoading(false))
+    return () => {
+      cancelled = true
+    }
+  }, [account.id, isBroker, page])
+
+  async function open(getChat) {
+    setOpening(true)
+    setError('')
+    try {
+      const chat = await getChat()
+      navigate(`/admin/notes?chat=${chat.id}`)
+    } catch (err) {
+      setError(chatErrorText(err, 'Could not open the chat'))
+      setOpening(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Chat with ${name}`}
+        className="flex max-h-full w-full max-w-md flex-col rounded-xl bg-white p-5 shadow-xl sm:p-6"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="truncate text-base font-semibold text-slate-900">{name}</h2>
+              <span
+                className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  isBroker ? 'bg-indigo-100 text-indigo-700' : 'bg-emerald-100 text-emerald-700'
+                }`}
+              >
+                {isBroker ? 'Broker' : 'Client'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-400">
+              {isBroker ? "Clients' loans" : 'Loans'} &middot; choose one to open its chat
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {isBroker && (
+          <button
+            type="button"
+            disabled={opening}
+            onClick={() => open(() => startDirectChat(account.id))}
+            className="mt-4 flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+          >
+            <MessageSquare className="h-4 w-4" />
+            Personal message
+          </button>
+        )}
+
+        {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+
+        <ul className="mt-4 min-h-0 divide-y divide-slate-100 overflow-y-auto">
+          {loans.map((loan) => (
+            <li key={loan.id}>
+              <button
+                type="button"
+                disabled={opening}
+                onClick={() => open(() => fetchLoanChat(loan.id))}
+                className="w-full cursor-pointer rounded-lg px-2 py-3 text-left hover:bg-slate-50 disabled:opacity-60"
+              >
+                <span className="block truncate text-sm font-semibold text-slate-900">
+                  {loan.name || `Loan ${loan.id}`}
+                </span>
+                <span className="block truncate text-xs text-slate-400">
+                  {[loan.loan_number, loan.stage_name].filter(Boolean).join(' · ')}
+                </span>
+                {/* A broker's list mixes several people, so say whose loan each one is */}
+                {isBroker && loan.borrower && (
+                  <span className="mt-1 flex min-w-0 items-center gap-1.5">
+                    <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                      Client
+                    </span>
+                    <span className="truncate text-xs font-medium text-slate-600">
+                      {loan.borrower.full_name?.trim() || loan.borrower.email}
+                    </span>
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        {loading && <p className="mt-3 text-sm text-slate-500">Loading loans…</p>}
+        {!loading && !error && loans.length === 0 && <p className="mt-3 text-sm text-slate-500">No loans to show.</p>}
+        {hasMore && !loading && (
+          <button
+            type="button"
+            onClick={() => setPage((p) => p + 1)}
+            className="mt-3 shrink-0 cursor-pointer text-sm font-semibold text-emerald-700 hover:underline"
+          >
+            Load more
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function BorrowersSection() {
   const [borrowers, setBorrowers] = useState([])
   const [count, setCount] = useState(0)
@@ -225,6 +371,7 @@ export default function BorrowersSection() {
   const [editing, setEditing] = useState(null)
 
   const pageCount = Math.max(1, Math.ceil(count / PAGE_SIZE))
+  const [chatWith, setChatWith] = useState(null)
 
   // Debounce the search box; a new search starts from the first page
   useEffect(() => {
@@ -339,12 +486,20 @@ export default function BorrowersSection() {
         <ul className={`mt-4 divide-y divide-slate-100 ${loading ? 'opacity-60' : ''}`}>
           {borrowers.map((borrower) => (
             <li key={borrower.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-slate-900">{borrower.full_name?.trim() || borrower.email}</p>
-                <p className="text-xs text-slate-400">
+              <button
+                type="button"
+                onClick={() => setChatWith(borrower)}
+                title="Open chat"
+                className="group min-w-0 cursor-pointer text-left"
+              >
+                <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 group-hover:text-emerald-700">
+                  {borrower.full_name?.trim() || borrower.email}
+                  <MessageSquare className="h-3.5 w-3.5 shrink-0 text-slate-300 group-hover:text-emerald-600" />
+                </span>
+                <span className="block text-xs text-slate-400">
                   {borrower.email} &middot; {borrower.phone || 'No phone'}
-                </p>
-              </div>
+                </span>
+              </button>
               <div className="flex items-center gap-2">
                 {borrower.broker_name?.trim() && (
                   <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
@@ -412,6 +567,8 @@ export default function BorrowersSection() {
           </div>
         </div>
       )}
+
+      {chatWith && <UserLoansModal account={chatWith} onClose={() => setChatWith(null)} />}
 
       {editing && (
         <EditBorrowerModal

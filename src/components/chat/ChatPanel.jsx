@@ -918,13 +918,22 @@ export default function ChatPanel({ initialChatId = null, onOpenDocuments }) {
     setListError('')
     try {
       const data = await chatApi.fetchChats({ page_size: 100 })
-      setChats(data?.results ?? [])
+      let rows = data?.results ?? []
+      // The chat asked for may be past the first page (a new direct message sorts last)
+      if (initialChatId && !rows.some((c) => c.id === initialChatId)) {
+        try {
+          rows = upsertChat(rows, await chatApi.fetchChat(initialChatId))
+        } catch {
+          // Gone or not visible to this user: show the inbox without it.
+        }
+      }
+      setChats(rows)
     } catch (err) {
       setListError(chatApi.chatErrorText(err, 'Could not load your chats'))
     } finally {
       setLoadingChats(false)
     }
-  }, [])
+  }, [initialChatId])
 
   const loadMessages = useCallback(async (chatId, before) => {
     setThreads((prev) => ({
