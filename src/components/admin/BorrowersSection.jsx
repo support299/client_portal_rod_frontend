@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { MessageSquare, Pencil, Search, X } from 'lucide-react'
-import { fetchLoans, fetchUsers, updateUser } from '../../api/admin'
+import { MessageSquare, Pencil, Search, UserPlus, X } from 'lucide-react'
+import { confirmMakeBroker, createUser, fetchLoans, fetchUsers, makeBroker, updateUser } from '../../api/admin'
 import { chatErrorText, fetchLoanChat, startDirectChat } from '../../api/chats'
 
 const PAGE_SIZE = 25
@@ -27,10 +27,12 @@ function errorMessage(err) {
   return err?.message || 'Request failed'
 }
 
-// Edits a borrower or broker account (accounts aren't created here); role is never sent
+// Edits a borrower or broker account, or adds a broker when `borrower` has no id (borrowers
+// are created from their loans). Role is only sent when adding.
 function EditBorrowerModal({ borrower, brokers, onClose, onSaved }) {
+  const isNew = borrower.id == null
   const isBroker = borrower.role === 'broker'
-  const title = isBroker ? 'Edit Broker' : 'Edit Borrower'
+  const title = isNew ? 'Add Broker' : isBroker ? 'Edit Broker' : 'Edit Borrower'
   const [form, setForm] = useState({
     first_name: borrower.first_name ?? '',
     last_name: borrower.last_name ?? '',
@@ -53,6 +55,46 @@ function EditBorrowerModal({ borrower, brokers, onClose, onSaved }) {
     setForm((f) => ({ ...f, [name]: type === 'checkbox' ? checked : value }))
   }
 
+  async function promote() {
+    const name = borrower.full_name?.trim() || borrower.email
+    if (!confirmMakeBroker(name, borrower.broker_name?.trim())) return
+    setSaving(true)
+    setError('')
+    try {
+      const saved = await makeBroker(borrower.id)
+      onSaved({ ...saved, loan_count: borrower.loan_count })
+    } catch (err) {
+      setError(errorMessage(err))
+      setSaving(false)
+    }
+  }
+
+  async function demote() {
+    const name = borrower.full_name?.trim() || borrower.email
+    setSaving(true)
+    setError('')
+    try {
+      // Changing the role unassigns their clients (done by the API), so say who first
+      const data = await fetchUsers({ broker: borrower.id, page_size: 5 })
+      const clients = data?.results ?? []
+      const count = data?.count ?? 0
+      const names = clients.map((c) => c.full_name?.trim() || c.email).join(', ')
+      const more = count > clients.length ? ` and ${count - clients.length} more` : ''
+      const warning = count
+        ? `They will lose access to the loans, documents and chats of their ${count === 1 ? 'client' : `${count} clients`} (${names}${more}), who will have no broker.`
+        : 'They have no clients.'
+      if (!window.confirm(`Make ${name} a borrower?\n\n${warning}\n\nThey keep their login and their own loans.`)) {
+        setSaving(false)
+        return
+      }
+      const saved = await updateUser(borrower.id, { role: 'borrower' })
+      onSaved({ ...saved, loan_count: borrower.loan_count })
+    } catch (err) {
+      setError(errorMessage(err))
+      setSaving(false)
+    }
+  }
+
   async function handleSubmit(e) {
     e.preventDefault()
     if (!form.email.trim()) return
@@ -70,7 +112,9 @@ function EditBorrowerModal({ borrower, brokers, onClose, onSaved }) {
     setError('')
     try {
       // The update response has no loan_count, so keep the one from the list
-      const saved = await updateUser(borrower.id, payload)
+      const saved = isNew
+        ? await createUser({ ...payload, role: 'broker' })
+        : await updateUser(borrower.id, payload)
       onSaved({ ...saved, loan_count: borrower.loan_count })
     } catch (err) {
       setError(errorMessage(err))
@@ -189,6 +233,26 @@ function EditBorrowerModal({ borrower, brokers, onClose, onSaved }) {
           {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
           <div className="flex justify-end gap-2 pt-2">
+            {!isBroker && (
+              <button
+                type="button"
+                onClick={promote}
+                disabled={saving}
+                className="mr-auto rounded-lg border border-indigo-200 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-60"
+              >
+                Make broker
+              </button>
+            )}
+            {isBroker && !isNew && (
+              <button
+                type="button"
+                onClick={demote}
+                disabled={saving}
+                className="mr-auto rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              >
+                Make borrower
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -202,7 +266,7 @@ function EditBorrowerModal({ borrower, brokers, onClose, onSaved }) {
               disabled={saving}
               className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
             >
-              {saving ? 'Saving…' : 'Save Changes'}
+              {saving ? 'Saving…' : isNew ? 'Add Broker' : 'Save Changes'}
             </button>
           </div>
         </form>
@@ -282,7 +346,7 @@ function UserLoansModal({ account, onClose }) {
               </span>
             </div>
             <p className="text-xs text-slate-400">
-              {isBroker ? "Clients' loans" : 'Loans'} &middot; choose one to open its chat
+              {isBroker ? "Their own and their clients' loans" : 'Loans'} &middot; choose one to open its chat
             </p>
           </div>
           <button
@@ -369,6 +433,8 @@ export default function BorrowersSection() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(null)
+  // Bumped after adding a broker, to refetch the list and the broker dropdowns
+  const [reload, setReload] = useState(0)
 
   const pageCount = Math.max(1, Math.ceil(count / PAGE_SIZE))
   const [chatWith, setChatWith] = useState(null)
@@ -391,7 +457,7 @@ export default function BorrowersSection() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [reload])
 
   useEffect(() => {
     let cancelled = false
@@ -409,13 +475,23 @@ export default function BorrowersSection() {
     return () => {
       cancelled = true
     }
-  }, [search, accountType, activeFilter, brokerFilter, page])
+  }, [search, accountType, activeFilter, brokerFilter, page, reload])
 
   const { one, many } = ACCOUNT_TYPES[accountType]
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-      <h2 className="text-base font-semibold text-slate-900">Borrower / Broker Accounts</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold text-slate-900">Borrower / Broker Accounts</h2>
+        <button
+          type="button"
+          onClick={() => setEditing({ role: 'broker' })}
+          className="flex items-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+        >
+          <UserPlus className="h-4 w-4" />
+          Add Broker
+        </button>
+      </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:w-72">
@@ -576,7 +652,9 @@ export default function BorrowersSection() {
           brokers={brokers}
           onClose={() => setEditing(null)}
           onSaved={(saved) => {
-            setBorrowers((list) => list.map((b) => (b.id === saved.id ? saved : b)))
+            // A new broker or a changed role affects the filtered list, client chips and broker dropdowns
+            if (editing.id == null || saved.role !== editing.role) setReload((n) => n + 1)
+            else setBorrowers((list) => list.map((b) => (b.id === saved.id ? saved : b)))
             setEditing(null)
           }}
         />

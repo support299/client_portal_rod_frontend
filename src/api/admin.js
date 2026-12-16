@@ -33,11 +33,11 @@ export async function fetchWebhookLog(id) {
 
 // Calls we made to GHL (admin only; the list has no request/response bodies)
 export async function fetchOutboundLogs(params = {}) {
-  return apiRequest(`/crm/outbound-logs/?${queryString(params)}`)
+  return apiRequest(`/api/crm/outbound-logs/?${queryString(params)}`)
 }
 
 export async function fetchOutboundLog(id) {
-  return apiRequest(`/crm/outbound-logs/${id}/`)
+  return apiRequest(`/api/crm/outbound-logs/${id}/`)
 }
 
 export async function fetchLoan(id) {
@@ -158,12 +158,25 @@ export async function createLoanFromOpportunity(opportunityId) {
 
 export async function searchCrmUsers(search) {
   const params = new URLSearchParams({ search, page_size: '10' })
-  return apiRequest(`/crm/users/?${params}`)
+  return apiRequest(`/api/crm/users/?${params}`)
 }
 
 export async function fetchUsers(params = {}) {
   const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null))
   return apiRequest(`/api/auth/users/?${query}`)
+}
+
+// Turns a borrower into a broker. They keep their own loans and are linked to the clients that name them.
+export async function makeBroker(id) {
+  return apiRequest(`/api/auth/users/${id}/make-broker/`, { method: 'POST' })
+}
+
+export function confirmMakeBroker(name, brokerName) {
+  return window.confirm(
+    `Make ${name} a broker?\n\n` +
+      `They keep their login and their own loans, and will see the loans, documents and chats of every client linked to them.` +
+      (brokerName ? `\n\n${brokerName} is currently their broker and will lose access to their loans.` : ''),
+  )
 }
 
 export async function createUser(payload) {

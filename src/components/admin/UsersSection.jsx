@@ -8,14 +8,13 @@ const PAGE_SIZE = 25
 const filterSelectClass =
   'rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:border-emerald-400 focus:outline-none'
 
-// Values match User.Role on the backend
+// Values match User.Role on the backend. Borrowers and brokers are managed in their own section.
 const userRoles = [
   { value: 'loan_officer', label: 'Loan Officer' },
   { value: 'processor', label: 'Processor' },
   { value: 'closer', label: 'Closer' },
   { value: 'draw_specialist', label: 'Draw Specialist' },
   { value: 'accounting', label: 'Accounting' },
-  { value: 'broker', label: 'Broker' },
   { value: 'admin', label: 'Admin' },
 ]
 
@@ -184,9 +183,9 @@ export default function UsersSection() {
     setListError('')
     try {
       const data = await fetchUsers({
-        staff: 'true', // borrowers have their own section
         search,
-        role: roleFilter,
+        // Team roles only: borrowers and brokers have their own section
+        role: roleFilter || userRoles.map((r) => r.value).join(','),
         is_active: activeFilter,
         page,
         page_size: PAGE_SIZE,
@@ -259,15 +258,6 @@ export default function UsersSection() {
     setFormError('')
     try {
       if (isEditing) {
-        // Changing a broker's role unassigns their borrowers (done by the API), so say how many first
-        const wasBroker = users.find((u) => u.id === editingId)?.role === 'broker'
-        if (wasBroker && payload.role !== 'broker') {
-          const clients = (await fetchUsers({ broker: editingId, page_size: 1 }))?.count ?? 0
-          const who = clients === 1 ? '1 borrower is' : `${clients} borrowers are`
-          if (clients > 0 && !window.confirm(`${who} assigned to this broker and will be unassigned. Continue?`)) {
-            return
-          }
-        }
         const saved = await updateUser(editingId, payload)
         setUsers((list) => list.map((u) => (u.id === saved.id ? saved : u)))
       } else {

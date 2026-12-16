@@ -40,10 +40,13 @@ export default function Dashboard() {
       const client = loan.raw?.borrower
       if (client && !byId.has(client.id)) byId.set(client.id, client)
     }
-    return [...byId.values()].sort((a, b) =>
-      (a.full_name?.trim() || a.email).localeCompare(b.full_name?.trim() || b.email),
+    // The broker's own loans ("My loans") come first, then clients by name
+    return [...byId.values()].sort(
+      (a, b) =>
+        (b.id === user?.id) - (a.id === user?.id) ||
+        (a.full_name?.trim() || a.email).localeCompare(b.full_name?.trim() || b.email),
     )
-  }, [isBroker, allLoans])
+  }, [isBroker, allLoans, user?.id])
 
   // The client being viewed: the loan in the URL decides (so notification links land right),
   // else the client in the URL, else the first one
@@ -146,7 +149,7 @@ export default function Dashboard() {
                   Welcome back{welcomeName ? `, ${welcomeName}` : ''}
                 </h1>
                 <p className="mt-1 text-sm text-slate-500">
-                  {isBroker
+                  {isBroker && selectedClient?.id !== user?.id
                     ? `${clientName} has ${loans.length} deal${loans.length === 1 ? '' : 's'} with us.${loans.length > 1 ? ' Pick one to see where it stands.' : ''}`
                     : loans.length > 1
                       ? `You have ${loans.length} deals with us. Pick one to see where it stands.`

@@ -1,15 +1,51 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Search, Trash2 } from 'lucide-react'
 import { deleteException, fetchAllExceptions } from '../../api/exceptions'
+import { useAuth } from '../../common/auth/AuthContext'
 import { errorMessage } from '../../utils/errors'
 import { formatDate } from '../../utils/format'
+import SyncIssuesSection from './SyncIssuesSection'
 
 /**
- * Exceptions tab: every exception (issue, special request) on the loans the user can see,
- * newest first. Delete here; add and edit them from the Exceptions button on a loan's page.
+ * Exceptions page: two tabs. "Exceptions" lists what staff entered on deals; "Sync issues"
+ * (admins only) lists CRM opportunities that couldn't become loans. The tab is kept in ?tab=.
  */
 export default function ExceptionsSection() {
+  const { user } = useAuth()
+  const [params, setParams] = useSearchParams()
+  const showSync = user?.role === 'admin' && params.get('tab') === 'sync-issues'
+  const tabs = [{ key: 'exceptions', label: 'Exceptions' }, ...(user?.role === 'admin' ? [{ key: 'sync-issues', label: 'Sync issues' }] : [])]
+  const active = showSync ? 'sync-issues' : 'exceptions'
+
+  return (
+    <div className="space-y-4">
+      {tabs.length > 1 && (
+        <div className="flex gap-1 border-b border-slate-200">
+          {tabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setParams(tab.key === 'exceptions' ? {} : { tab: tab.key }, { replace: true })}
+              className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
+                active === tab.key
+                  ? 'border-emerald-600 text-emerald-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {showSync ? <SyncIssuesSection /> : <ExceptionsList />}
+    </div>
+  )
+}
+
+/** Every exception (issue, special request) on the loans the user can see, newest first.
+ * Delete here; add and edit them from the Exceptions button on a loan's page. */
+function ExceptionsList() {
   const [items, setItems] = useState([])
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState('')

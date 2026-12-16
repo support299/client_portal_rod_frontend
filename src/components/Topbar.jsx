@@ -6,13 +6,16 @@ import UserMenu from './UserMenu'
 
 // Shown to brokers on every portal page: which client's account they're viewing
 function ClientPicker({ clients, selectedClient, onSelectClient }) {
+  const { user } = useAuth()
   return (
     <div className="flex min-w-0 items-center gap-2">
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-700">
         <UserRound className="h-4 w-4" />
       </span>
       <div className="min-w-0">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Viewing client</p>
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+          {selectedClient?.id === user?.id ? 'Viewing' : 'Viewing client'}
+        </p>
         <select
           value={selectedClient?.id ?? ''}
           onChange={(e) => onSelectClient(e.target.value)}
@@ -21,7 +24,7 @@ function ClientPicker({ clients, selectedClient, onSelectClient }) {
         >
           {clients.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.full_name?.trim() || c.email}
+              {c.id === user?.id ? 'My loans' : c.full_name?.trim() || c.email}
             </option>
           ))}
         </select>
