@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, Search, Trash2 } from 'lucide-react'
+import { AlertTriangle, Mail, Search, Trash2 } from 'lucide-react'
 import { deleteException, fetchAllExceptions } from '../../api/exceptions'
 import { useAuth } from '../../common/auth/AuthContext'
 import { errorMessage } from '../../utils/errors'
 import { formatDate } from '../../utils/format'
+import { ExceptionEmailsModal } from './ExceptionEmails'
 import SyncIssuesSection from './SyncIssuesSection'
 
 /**
@@ -14,9 +15,11 @@ import SyncIssuesSection from './SyncIssuesSection'
 export default function ExceptionsSection() {
   const { user } = useAuth()
   const [params, setParams] = useSearchParams()
-  const showSync = user?.role === 'admin' && params.get('tab') === 'sync-issues'
-  const tabs = [{ key: 'exceptions', label: 'Exceptions' }, ...(user?.role === 'admin' ? [{ key: 'sync-issues', label: 'Sync issues' }] : [])]
-  const active = showSync ? 'sync-issues' : 'exceptions'
+  const tabs = [
+    { key: 'exceptions', label: 'Exceptions' },
+    ...(user?.role === 'admin' ? [{ key: 'sync-issues', label: 'Sync issues' }] : []),
+  ]
+  const active = tabs.find((tab) => tab.key === params.get('tab'))?.key ?? 'exceptions'
 
   return (
     <div className="space-y-4">
@@ -38,7 +41,7 @@ export default function ExceptionsSection() {
           ))}
         </div>
       )}
-      {showSync ? <SyncIssuesSection /> : <ExceptionsList />}
+      {active === 'sync-issues' ? <SyncIssuesSection /> : <ExceptionsList />}
     </div>
   )
 }
@@ -53,6 +56,8 @@ function ExceptionsList() {
   const [error, setError] = useState('')
   // id of the exception being deleted
   const [deleting, setDeleting] = useState(null)
+  const [emailsOpen, setEmailsOpen] = useState(false)
+  const closeEmails = useCallback(() => setEmailsOpen(false), [])
 
   async function remove(item) {
     if (!window.confirm('Delete this exception?')) return
@@ -90,18 +95,30 @@ function ExceptionsList() {
     <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-slate-900">Exceptions</h2>
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search loan or exception"
-            aria-label="Search exceptions"
-            className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-emerald-400 focus:outline-none"
-          />
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search loan or exception"
+              aria-label="Search exceptions"
+              className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-emerald-400 focus:outline-none"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setEmailsOpen(true)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+          >
+            <Mail className="h-4 w-4" />
+            Emails
+          </button>
         </div>
       </div>
+
+      {emailsOpen && <ExceptionEmailsModal onClose={closeEmails} />}
 
       {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
@@ -126,6 +143,7 @@ function ExceptionsList() {
               <tr className="border-b border-slate-100 text-left text-xs font-medium text-slate-500">
                 <th className="px-3 py-2 font-medium">Loan</th>
                 <th className="px-3 py-2 font-medium">Exception</th>
+                <th className="px-3 py-2 font-medium">Status</th>
                 <th className="px-3 py-2 font-medium">Added</th>
                 <th className="px-3 py-2"><span className="sr-only">Actions</span></th>
               </tr>
@@ -142,6 +160,15 @@ function ExceptionsList() {
                   </td>
                   <td className="min-w-[16rem] max-w-xl whitespace-pre-wrap break-words px-3 py-3 text-slate-800">
                     {item.body}
+                  </td>
+                  <td className="px-3 py-3">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                        item.status === 'resolved' ? 'bg-slate-100 text-slate-500' : 'bg-amber-50 text-amber-700'
+                      }`}
+                    >
+                      {item.status === 'resolved' ? 'Resolved' : 'Pending'}
+                    </span>
                   </td>
                   <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-500">
                     <p className="font-semibold text-slate-700">{item.author?.full_name || 'Former user'}</p>

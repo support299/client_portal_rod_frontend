@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, Pencil, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Check, Pencil, RotateCcw, Trash2, X } from 'lucide-react'
 import { createException, deleteException, fetchExceptions, updateException } from '../../api/exceptions'
 import { errorMessage } from '../../utils/errors'
 import { formatDate } from '../../utils/format'
@@ -45,7 +45,7 @@ function NewExceptionForm({ loanId, onCreated }) {
         className={inputClass}
       />
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-slate-400">Visible to admins and the loan team only.</p>
+        <p className="text-xs text-slate-400">Emailed to the addresses on the Exceptions page, with a reminder every 7 days while pending.</p>
         <button type="submit" disabled={saving || !body.trim()} className={primaryButton}>
           {saving ? 'Adding…' : 'Add exception'}
         </button>
@@ -59,6 +59,7 @@ function ExceptionCard({ loanId, exception, onChanged, onError }) {
   const [editing, setEditing] = useState(false)
   const [body, setBody] = useState(exception.body)
   const [busy, setBusy] = useState(false)
+  const resolved = exception.status === 'resolved'
 
   async function run(action) {
     setBusy(true)
@@ -91,9 +92,27 @@ function ExceptionCard({ loanId, exception, onChanged, onError }) {
           {' · '}
           {formatDate(exception.created_at, true)}
           {edited && <span className="text-slate-400"> · edited</span>}
+          <span
+            className={`ml-2 rounded-full px-2 py-0.5 font-medium ${
+              resolved ? 'bg-slate-100 text-slate-500' : 'bg-amber-50 text-amber-700'
+            }`}
+          >
+            {resolved ? 'Resolved' : 'Pending'}
+          </span>
         </p>
         {exception.can_edit && !editing && (
           <div className="flex shrink-0 items-center">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                run(() => updateException(loanId, exception.id, { status: resolved ? 'pending' : 'resolved' }))}
+              aria-label={resolved ? 'Reopen exception' : 'Mark exception resolved'}
+              title={resolved ? 'Reopen' : 'Mark resolved'}
+              className={`${iconButton} hover:text-emerald-700`}
+            >
+              {resolved ? <RotateCcw className="h-3.5 w-3.5" /> : <Check className="h-4 w-4" />}
+            </button>
             <button
               type="button"
               disabled={busy}
@@ -225,7 +244,13 @@ export default function LoanExceptions({ loanId, readOnly = false }) {
       ) : (
         <ul className="space-y-2">
           {exceptions.map((exception) => (
-            <ExceptionCard key={exception.id} loanId={loanId} exception={exception} onChanged={load} onError={setError} />
+            <ExceptionCard
+              key={exception.id}
+              loanId={loanId}
+              exception={exception}
+              onChanged={load}
+              onError={setError}
+            />
           ))}
         </ul>
       )}
