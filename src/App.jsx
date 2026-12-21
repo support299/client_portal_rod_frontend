@@ -19,6 +19,7 @@ import NotesSection from './components/admin/NotesSection'
 import CrmSection from './components/admin/CrmSection'
 import UsersSection from './components/admin/UsersSection'
 import BorrowersSection from './components/admin/BorrowersSection'
+import ResourcesSection from './components/admin/ResourcesSection'
 
 function App() {
   return (
@@ -56,6 +57,7 @@ function App() {
             <Route path="exceptions" element={<ExceptionsSection />} />
             <Route path="documents" element={<DocumentsSection />} />
             <Route path="document-types" element={<DocumentTypesSection />} />
+            <Route path="resources" element={<ResourcesSection />} />
             <Route path="milestones" element={<MilestonesSection />} />
             <Route path="notes" element={<NotesSection />} />
             <Route path="crm" element={<CrmSection />} />

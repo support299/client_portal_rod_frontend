@@ -129,7 +129,7 @@ const sectionSubtitles = {
   documents: 'Instead of emailing PDFs back and forth.',
   tools: 'Small widgets investors actually use.',
   'my-team': 'Instead of generic support.',
-  resources: 'Great marketing opportunity.',
+  resources: 'Guides, forms and helpful documents from our team.',
   messages: 'Chat with your loan team about each of your loans.',
 }
 
