@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, RefreshCw, Search } from 'lucide-react'
 import { confirmMakeBroker, makeBroker } from '../../api/admin'
-import { fetchSyncIssues, resolveSyncIssue } from '../../api/syncIssues'
+import { confirmSwitchBroker, fetchSyncIssues, resolveSyncIssue, switchBroker } from '../../api/syncIssues'
 import { useAuth } from '../../common/auth/AuthContext'
 import { errorMessage } from '../../utils/errors'
 import { formatDate } from '../../utils/format'
@@ -50,6 +50,20 @@ export default function SyncIssuesSection() {
     setError('')
     try {
       await makeBroker(id)
+      setReload((n) => n + 1)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setResolving(null)
+    }
+  }
+
+  async function switchTo(item) {
+    if (!confirmSwitchBroker(item.broker_switch)) return
+    setResolving(item.id)
+    setError('')
+    try {
+      await switchBroker(item.id)
       setReload((n) => n + 1)
     } catch (err) {
       setError(errorMessage(err))
@@ -172,6 +186,16 @@ export default function SyncIssuesSection() {
                         className="mr-1 inline-flex items-center rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                       >
                         Make broker
+                      </button>
+                    )}
+                    {item.broker_switch && (
+                      <button
+                        type="button"
+                        disabled={resolving === item.id}
+                        onClick={() => switchTo(item)}
+                        className="mr-1 inline-flex items-center rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                      >
+                        Switch broker
                       </button>
                     )}
                     {!item.resolved_at && (
