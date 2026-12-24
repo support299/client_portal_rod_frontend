@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { MessageSquare, Pencil, Search, UserPlus, X } from 'lucide-react'
+import { AlertTriangle, MessageSquare, Pencil, Search, UserPlus, X } from 'lucide-react'
 import { confirmMakeBroker, createUser, fetchLoans, fetchUsers, makeBroker, updateUser } from '../../api/admin'
 import { chatErrorText, fetchLoanChat, startDirectChat } from '../../api/chats'
 
@@ -577,6 +577,15 @@ export default function BorrowersSection() {
                 </span>
               </button>
               <div className="flex items-center gap-2">
+                {borrower.password_status === 'not_invited' && borrower.is_active && (
+                  <span
+                    title="No password and no invitation has ever been sent. Open one of their loans to send it."
+                    className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800"
+                  >
+                    <AlertTriangle className="h-3 w-3" />
+                    Not invited
+                  </span>
+                )}
                 {borrower.broker_name?.trim() && (
                   <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
                     {borrower.broker_name}

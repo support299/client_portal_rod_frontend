@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle, ArrowLeft, Check, ClipboardList, Copy, Eye, Mail, MessageSquare, Pencil, Phone, X,
 } from 'lucide-react'
-import { fetchLoanPage } from '../../api/admin'
+import { fetchLoanPage, inviteBorrower } from '../../api/admin'
 import { fetchLoanChat } from '../../api/chats'
 import { useAuth } from '../../common/auth/AuthContext'
 import { money } from '../../utils/draws'
@@ -177,7 +177,7 @@ function LoanDetails({ loan }) {
   )
 }
 
-function ContactCard({ person, label, badge }) {
+function ContactCard({ person, label, badge, children }) {
   if (!person) return null
   return (
     <div className="flex items-start gap-3 py-3">
@@ -217,7 +217,51 @@ function ContactCard({ person, label, badge }) {
             </div>
           )}
         </div>
+        {children}
       </div>
+    </div>
+  )
+}
+
+// Shown under a borrower who hasn't set a password yet: emails them the set-password link
+function InviteBorrower({ loanId, status, onSent }) {
+  const [sending, setSending] = useState(false)
+  const [message, setMessage] = useState('')
+  const [failed, setFailed] = useState(false)
+
+  async function send() {
+    setSending(true)
+    setMessage('')
+    setFailed(false)
+    try {
+      const data = await inviteBorrower(loanId)
+      setMessage(data?.detail || 'Invitation sent.')
+      onSent?.()
+    } catch (err) {
+      setFailed(true)
+      setMessage(errorMessage(err))
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <div className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 p-2.5">
+      <p className="text-xs text-amber-800">
+        This borrower hasn&apos;t set a password yet, so they can&apos;t log in.
+        {status === 'not_invited' && ' No invitation has been sent yet.'}
+        {status === 'invited' && ' An invitation was sent earlier.'}
+      </p>
+      <button
+        type="button"
+        onClick={send}
+        disabled={sending}
+        className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+      >
+        <Mail className="h-3.5 w-3.5" />
+        {sending ? 'Sending…' : 'Send invitation email'}
+      </button>
+      {message && <p className={`mt-1.5 text-xs ${failed ? 'text-red-600' : 'text-emerald-700'}`}>{message}</p>}
     </div>
   )
 }
@@ -514,7 +558,9 @@ export default function LoanPage() {
         <div className="min-w-0 space-y-6">
           <Section id="contacts" title="Contacts">
             <div className="divide-y divide-slate-100">
-              <ContactCard person={loan.borrower} label="Borrower" />
+              <ContactCard person={loan.borrower} label="Borrower">
+                {loan.borrower?.has_password === false && !readOnly && <InviteBorrower loanId={loan.id} status={loan.borrower.password_status} />}
+              </ContactCard>
               {officers.map((officer) => (
                 <ContactCard
                   key={officer.id}

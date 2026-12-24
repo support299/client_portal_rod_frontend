@@ -50,6 +50,11 @@ export async function fetchLoanPage(id) {
   return apiRequest(`/api/loans/${id}/page/`)
 }
 
+// Emails the loan's borrower a link to set their password; only works while they have none
+export async function inviteBorrower(loanId) {
+  return apiRequest(`/api/loans/${loanId}/invite-borrower/`, { method: 'POST', body: '{}' })
+}
+
 // Review work waiting on staff: { open, done }. scope: 'mine' (loans you're an officer on) or
 // 'all' (admins only)
 export async function fetchTasks(scope = 'mine') {

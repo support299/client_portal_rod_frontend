@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ExternalLink, Eye, KeyRound, Mail, Pencil, Phone, Search, X } from 'lucide-react'
+import { AlertTriangle, ExternalLink, Eye, KeyRound, Mail, Pencil, Phone, Search, X } from 'lucide-react'
 import {
   fetchLoan,
   fetchLoanStages,
@@ -47,6 +47,21 @@ export function StatusBadge({ loan }) {
   return (
     <span className="whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
       {loan.status_label || loan.stage_name || loan.status}
+    </span>
+  )
+}
+
+// Alert under the borrower (the contact, not the loan) when they have no password and were never
+// sent an invitation. An invitation that expired is no alert: they can ask for another at login.
+function NotInvitedBadge({ borrower }) {
+  if (borrower?.password_status !== 'not_invited') return null
+  return (
+    <span
+      title="This borrower hasn't set a password and was never invited. Open the loan to send the invitation."
+      className="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800"
+    >
+      <AlertTriangle className="h-3 w-3" />
+      Not invited
     </span>
   )
 }
@@ -879,6 +894,7 @@ export default function LoansSection() {
                   <td className="px-3 py-3">
                     <p className="text-slate-900">{personName(loan.borrower) || '—'}</p>
                     {loan.borrower?.full_name?.trim() && <p className="text-xs text-slate-400">{loan.borrower.email}</p>}
+                    <NotInvitedBadge borrower={loan.borrower} />
                   </td>
                   <td className="px-3 py-3 text-slate-600">
                     {officersOf(loan).length
