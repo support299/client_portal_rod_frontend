@@ -30,7 +30,7 @@ const nextStep = {
   approved: ['funded', 'Mark funded'],
 }
 // Draws waiting on staff are flagged; final ones fold into "Completed draws"
-const staffActionStatuses = Object.keys(nextStep)
+export const staffActionStatuses = Object.keys(nextStep)
 const closedStatuses = ['funded', 'rejected', 'cancelled']
 
 const drawFilters = [
@@ -348,7 +348,12 @@ function RowMenu({ label, items }) {
   useEffect(() => {
     if (!open) return
     const onDown = (e) => !ref.current?.contains(e.target) && setOpen(false)
-    const onKey = (e) => e.key === 'Escape' && setOpen(false)
+    // preventDefault keeps a surrounding dialog (the loan modal) open
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      setOpen(false)
+    }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {
@@ -555,7 +560,8 @@ const newestFirst = (list) => [...(list ?? [])].sort((a, b) => b.number - a.numb
 // initial ({ draws, summary }, from the loan page's single call) skips the first fetch;
 // changes reload from the draws endpoints
 // readOnly: the viewer was granted read-only access to the loan, so no new draws or holdback edits
-export default function LoanDraws({ loanId, initial, readOnly = false }) {
+// onActionCountChange(n): told how many draws wait on staff, e.g. for a count on a tab
+export default function LoanDraws({ loanId, initial, readOnly = false, onActionCountChange }) {
   const { user } = useAuth()
   const [draws, setDraws] = useState(() => newestFirst(initial?.draws))
   const [summary, setSummary] = useState(initial?.summary ?? null)
@@ -581,6 +587,11 @@ export default function LoanDraws({ loanId, initial, readOnly = false }) {
   useEffect(() => {
     if (!initial) load()
   }, [load, initial])
+
+  const actionCount = draws.filter((d) => staffActionStatuses.includes(d.status)).length
+  useEffect(() => {
+    if (!loading) onActionCountChange?.(actionCount)
+  }, [actionCount, loading, onActionCountChange])
 
   if (loading) return <p className="text-sm text-slate-500">Loading draws…</p>
 

@@ -1215,6 +1215,7 @@ export default function ChatPanel({ initialChatId = null, onOpenDocuments }) {
           key={`${openLoanId}-${openLoanTab}`}
           loanId={openLoanId}
           initialTab={openLoanTab}
+          showChat={false}
           onClose={() => setOpenLoanId(null)}
         />
       )}

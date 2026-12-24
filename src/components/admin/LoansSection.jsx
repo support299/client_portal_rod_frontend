@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, ExternalLink, Eye, KeyRound, Mail, Pencil, Phone, Search, X } from 'lucide-react'
+import {
+  AlertTriangle, CheckCircle2, ExternalLink, Eye, KeyRound, MessageSquare, Pencil, Search, X,
+} from 'lucide-react'
 import {
   fetchLoan,
+  fetchLoanPage,
   fetchLoanStages,
   fetchLoans,
   fetchOpportunityFilters,
@@ -10,13 +13,17 @@ import {
   updateLoan,
   updateOpportunity,
 } from '../../api/admin'
+import { fetchLoanChat } from '../../api/chats'
 import { useAuth } from '../../common/auth/AuthContext'
+import { useDialog } from '../../hooks/useDialog'
+import { money } from '../../utils/draws'
 import { errorMessage } from '../../utils/errors'
-import { currency, formatDate } from '../../utils/format'
-import { DetailGroup, DetailRow } from './DetailList'
+import { currency, formatDate, timeAgo } from '../../utils/format'
 import LoanDocuments from './LoanDocuments'
-import LoanDraws from './LoanDraws'
+import LoanDraws, { staffActionStatuses } from './LoanDraws'
+import { BorrowerRow, CopyButton, officersOf, personName } from './LoanInfo'
 import RequestAccessModal from './RequestAccessModal'
+import TeamPicker from './TeamPicker'
 
 const PAGE_SIZE = 25
 
@@ -33,10 +40,6 @@ const DEAL_STATUS_OPTIONS = [
   { value: 'all', label: 'All deals' },
 ]
 const DEFAULT_DEAL_STATUS = DEAL_STATUS_OPTIONS[0].value
-
-function personName(user) {
-  return user?.full_name?.trim() || user?.email || null
-}
 
 function formatAmount(value) {
   const amount = Number(value)
@@ -67,11 +70,29 @@ function NotInvitedBadge({ borrower }) {
 }
 
 const inputClass =
-  'mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-emerald-400 focus:outline-none'
+  'mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-emerald-400 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500'
 
-// A loan can have several officers; older responses only carry the first as loan_officer
-function officersOf(loan) {
-  return loan.loan_officers ?? (loan.loan_officer ? [loan.loan_officer] : [])
+// Asked before closing an edit form that has unsaved changes
+export const confirmDiscard = () => window.confirm('Discard your unsaved changes to this loan?')
+
+// [shown, show]: a "Loan updated" confirmation that hides itself after a few seconds
+export function useSavedNotice() {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    if (!shown) return
+    const timer = setTimeout(() => setShown(false), 4000)
+    return () => clearTimeout(timer)
+  }, [shown])
+  return [shown, useCallback(() => setShown(true), [])]
+}
+
+export function SavedNotice({ className = '' }) {
+  return (
+    <p role="status" className={`flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700 ${className}`}>
+      <CheckCircle2 className="h-4 w-4" />
+      Loan updated.
+    </p>
+  )
 }
 
 // The officer who is the opportunity's assigned user in GHL; the API lists them first
@@ -87,80 +108,6 @@ function GhlBadge() {
   )
 }
 
-function LoanDetails({ loan }) {
-  const { borrower } = loan
-  const officers = officersOf(loan)
-
-  return (
-    <div className="space-y-6">
-      <DetailGroup title="Loan">
-        <DetailRow label="Amount">{formatAmount(loan.loan_amount)}</DetailRow>
-        <DetailRow label="Holdback">{formatAmount(loan.holdback_amount)}</DetailRow>
-        <DetailRow label="Status">
-          <StatusBadge loan={loan} />
-        </DetailRow>
-        <DetailRow label="Expected close">{formatDate(loan.expected_close_date)}</DetailRow>
-        <DetailRow label="Team">
-          {officers.length > 0 && (
-            <>
-              {officers.map((officer) => (
-                <span key={officer.id} className="block">
-                  {personName(officer)}
-                  {officer.is_ghl_assignee && <GhlBadge />}
-                  {officer.full_name?.trim() && <span className="block text-xs font-normal text-slate-400">{officer.email}</span>}
-                </span>
-              ))}
-            </>
-          )}
-        </DetailRow>
-      </DetailGroup>
-
-      <DetailGroup title="Borrower">
-        <DetailRow label="Name">{borrower?.full_name?.trim()}</DetailRow>
-        <DetailRow label="Email">
-          {borrower?.email && (
-            <a href={`mailto:${borrower.email}`} className="inline-flex items-center gap-1.5 text-emerald-700 hover:underline">
-              <Mail className="h-3.5 w-3.5" />
-              {borrower.email}
-            </a>
-          )}
-        </DetailRow>
-        <DetailRow label="Phone">
-          {borrower?.phone && (
-            <a
-              href={`tel:${borrower.phone.replace(/[^\d+]/g, '')}`}
-              className="inline-flex items-center gap-1.5 text-emerald-700 hover:underline"
-            >
-              <Phone className="h-3.5 w-3.5" />
-              {borrower.phone}
-            </a>
-          )}
-        </DetailRow>
-      </DetailGroup>
-
-      <DetailGroup title="CRM (copied at conversion)">
-        <DetailRow label="Pipeline">{loan.pipeline_name}</DetailRow>
-        <DetailRow label="Stage">{loan.stage_name}</DetailRow>
-        <DetailRow label="Opportunity status">
-          {loan.opportunity_status && <span className="capitalize">{loan.opportunity_status}</span>}
-        </DetailRow>
-        <DetailRow label="Source">{loan.source}</DetailRow>
-        <DetailRow label="Assigned to (GHL)">{loan.assigned_to}</DetailRow>
-        <DetailRow label="Lost reason ID">{loan.lost_reason_id}</DetailRow>
-        <DetailRow label="Opportunity ID">{loan.opportunity}</DetailRow>
-        <DetailRow label="Contact ID">{loan.contact}</DetailRow>
-        <DetailRow label="Location ID">{loan.location_id}</DetailRow>
-      </DetailGroup>
-
-      <DetailGroup title="Record">
-        <DetailRow label="Created">{formatDate(loan.created_at, true)}</DetailRow>
-        <DetailRow label="Last updated">{formatDate(loan.updated_at, true)}</DetailRow>
-        <DetailRow label="Created by">{loan.created_by != null && `User #${loan.created_by}`}</DetailRow>
-      </DetailGroup>
-    </div>
-  )
-}
-
 function formFromLoan(loan) {
   return {
     name: loan.name ?? '',
@@ -169,20 +116,31 @@ function formFromLoan(loan) {
     pipeline_stage_id: loan.pipeline_stage_id ?? '',
     expected_close_date: loan.expected_close_date ?? '',
     source: loan.source ?? '',
-    lost_reason_id: loan.lost_reason_id ?? '',
     loan_officers: officersOf(loan).map((u) => String(u.id)).sort(),
     // The main team member is the opportunity's assigned user in GHL
     main_officer: String(ghlAssigneeOf(loan)?.id ?? ''),
   }
 }
 
-// Fields the GHL opportunity update accepts (the pipeline itself can't be changed here)
-export function EditLoanForm({ loan, stages, canReassign, onCancel, onSaved, onSavingChange }) {
+// A key for <EditLoanForm>: changes when the saved loan's editable values do, so the form starts
+// again from what was saved
+export const loanFormKey = (loan) => JSON.stringify(formFromLoan(loan))
+
+/**
+ * The loan's details as a form, always open: the fields the GHL opportunity update accepts (the
+ * pipeline itself can't be changed here) and the team. Cancel and Review Changes wake up once
+ * something changes; Cancel puts the saved values back. Nothing is saved until the review is accepted.
+ * readOnly (view-only access): every control is disabled. canReassign false: the team is shown but
+ * can't be changed. onDirtyChange(bool): whether there are unsaved changes, so the parent can ask
+ * before they are lost. Render it with key={loanFormKey(loan)} so a save resets it.
+ */
+export function EditLoanForm({ loan, stages, canReassign, readOnly = false, onCancel, onSaved, onSavingChange, onDirtyChange }) {
   const [original] = useState(() => formFromLoan(loan))
   const [form, setForm] = useState(original)
   const [statuses, setStatuses] = useState([])
   const [sources, setSources] = useState([])
-  const [officers, setOfficers] = useState([])
+  // Everyone the team picker has loaded, plus the current team (even if no longer active), by id
+  const [people, setPeople] = useState(() => Object.fromEntries(officersOf(loan).map((u) => [String(u.id), u])))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [reviewing, setReviewing] = useState(false)
@@ -202,23 +160,13 @@ export function EditLoanForm({ loan, stages, canReassign, onCancel, onSaved, onS
     }
   }, [])
 
-  // Any active non-borrower can be the loan officer (matches LoanUpdateSerializer)
-  useEffect(() => {
-    if (!canReassign) return
-    let cancelled = false
-    fetchUsers({ is_active: 'true', page_size: 100 })
-      .then((data) => {
-        if (cancelled) return
-        const staff = (data?.results ?? []).filter((u) => u.role !== 'borrower')
-        // Keep current officers selectable even if they are no longer in the active staff list
-        const missing = officersOf(loan).filter((c) => !staff.some((u) => u.id === c.id))
-        setOfficers([...missing, ...staff])
-      })
-      .catch(() => !cancelled && setError('Could not load loan officers.'))
-    return () => {
-      cancelled = true
-    }
-  }, [canReassign, loan])
+  // The team picker searches staff itself; remember who it found so chips and the review can name them
+  const rememberPeople = useCallback((users) => {
+    setPeople((known) => {
+      const fresh = users.filter((u) => !known[String(u.id)])
+      return fresh.length ? { ...known, ...Object.fromEntries(fresh.map((u) => [String(u.id), u])) } : known
+    })
+  }, [])
 
   function handleChange(e) {
     const { name, value } = e.target
@@ -244,7 +192,7 @@ export function EditLoanForm({ loan, stages, canReassign, onCancel, onSaved, onS
   }
 
   const personLabel = (id) => {
-    const match = [...officersOf(loan), ...officers].find((u) => String(u.id) === String(id))
+    const match = people[String(id)]
     return match ? personName(match) : `User #${id}`
   }
   const officersLabel = (ids) => (ids.length ? ids.map(personLabel).join(', ') : 'Unassigned')
@@ -255,7 +203,6 @@ export function EditLoanForm({ loan, stages, canReassign, onCancel, onSaved, onS
     pipeline_stage_id: ['Stage', (v) => stages.find((s) => s.id === v)?.name ?? (v || '—')],
     expected_close_date: ['Expected close', (v) => formatDate(v) || 'Not set'],
     source: ['Lead source', (v) => v || '—'],
-    lost_reason_id: ['Lost reason ID', (v) => v || '—'],
     loan_officers: ['Team', officersLabel],
     main_officer: ['Main (assigned in GHL)', (v) => (v ? personLabel(v) : 'None')],
   }
@@ -265,10 +212,22 @@ export function EditLoanForm({ loan, stages, canReassign, onCancel, onSaved, onS
     .filter(([key]) => (!adminOnly.includes(key) || canReassign) && String(form[key]) !== String(original[key]))
     .map(([key, [label, show]]) => ({ key, label, from: show(original[key]), to: show(form[key]) }))
 
+  const dirty = changes.length > 0
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
+
   function handleReview(e) {
     e.preventDefault()
+    if (!dirty || readOnly) return
     setError('')
     setReviewing(true)
+  }
+
+  function handleCancel() {
+    setForm(original)
+    setError('')
+    onCancel?.()
   }
 
   async function handleAccept() {
@@ -282,13 +241,12 @@ export function EditLoanForm({ loan, stages, canReassign, onCancel, onSaved, onS
     if (changed('pipeline_stage_id')) opportunityPayload.pipeline_stage_id = form.pipeline_stage_id
     if (changed('expected_close_date')) opportunityPayload.expected_close_date = form.expected_close_date || null
     if (changed('source')) opportunityPayload.source = form.source.trim()
-    if (changed('lost_reason_id')) opportunityPayload.lost_reason_id = form.lost_reason_id
     const loanPayload = {}
     if (changed('loan_officers')) loanPayload.loan_officers = form.loan_officers.map(Number)
     if (changed('main_officer')) loanPayload.main_officer = Number(form.main_officer)
 
     setSaving(true)
-    onSavingChange(true)
+    onSavingChange?.(true)
     setError('')
     let opportunitySaved = false
     try {
@@ -305,7 +263,7 @@ export function EditLoanForm({ loan, stages, canReassign, onCancel, onSaved, onS
       setError(prefix + errorMessage(err))
     } finally {
       setSaving(false)
-      onSavingChange(false)
+      onSavingChange?.(false)
     }
   }
 
@@ -336,7 +294,7 @@ export function EditLoanForm({ loan, stages, canReassign, onCancel, onSaved, onS
             disabled={saving}
             className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60"
           >
-            Decline
+            Back to edit
           </button>
           <button
             type="button"
@@ -352,7 +310,9 @@ export function EditLoanForm({ loan, stages, canReassign, onCancel, onSaved, onS
   }
 
   return (
-    <form onSubmit={handleReview} className="space-y-4">
+    <form onSubmit={handleReview}>
+      {/* A disabled fieldset disables every control inside it, the team picker's too */}
+      <fieldset disabled={readOnly} className="min-w-0 space-y-4">
       <div>
         <label htmlFor="loan-name" className="text-xs font-medium text-slate-500">Name</label>
         <input id="loan-name" name="name" value={form.name} onChange={handleChange} className={inputClass} />
@@ -361,6 +321,10 @@ export function EditLoanForm({ loan, stages, canReassign, onCancel, onSaved, onS
         <div>
           <label htmlFor="loan-stage" className="text-xs font-medium text-slate-500">Stage</label>
           <select id="loan-stage" name="pipeline_stage_id" value={form.pipeline_stage_id} onChange={handleChange} className={inputClass}>
+            {/* Without this a loan with no stage would look like it's in the first one */}
+            {!stages.some((s) => s.id === form.pipeline_stage_id) && (
+              <option value={form.pipeline_stage_id} disabled>Not set: choose a stage</option>
+            )}
             {stages.map((s) => (
               <option key={s.id} value={s.id}>{s.name}</option>
             ))}
@@ -375,6 +339,9 @@ export function EditLoanForm({ loan, stages, canReassign, onCancel, onSaved, onS
             onChange={handleChange}
             className={inputClass}
           >
+            {!statuses.some((s) => s.value === form.opportunity_status) && (
+              <option value={form.opportunity_status} disabled>{statuses.length ? 'Not set: choose a status' : 'Loading…'}</option>
+            )}
             {statuses.map((s) => (
               <option key={s.value} value={s.value}>{s.label}</option>
             ))}
@@ -423,263 +390,388 @@ export function EditLoanForm({ loan, stages, canReassign, onCancel, onSaved, onS
             ))}
           </datalist>
         </div>
-        <div>
-          <label htmlFor="loan-lost" className="text-xs font-medium text-slate-500">Lost Reason ID</label>
-          <input id="loan-lost" name="lost_reason_id" value={form.lost_reason_id} onChange={handleChange} className={inputClass} />
-        </div>
       </div>
-      {canReassign ? (
-        <fieldset className="rounded-lg border border-slate-200 p-4">
-          <legend className="px-1 text-xs font-semibold text-slate-500">
-            Team ({form.loan_officers.length} selected)
-          </legend>
-          <p className="mb-2 text-xs text-slate-400">
-            The main member is the assigned user in GHL. Only members with a GHL user can be main.
-          </p>
-          <div className="max-h-56 space-y-1 overflow-y-auto">
-            {officers.map((u) => {
-              const id = String(u.id)
-              // The main member always stays on the team; make someone else main to remove them
-              const isMain = id === form.main_officer
-              return (
-                <div
-                  key={u.id}
-                  className={`flex items-center gap-2.5 rounded-md px-1.5 py-1.5 text-sm text-slate-700 ${isMain ? 'bg-indigo-50' : 'hover:bg-slate-50'}`}
-                >
-                  <input
-                    id={`team-${id}`}
-                    type="checkbox"
-                    checked={isMain || form.loan_officers.includes(id)}
-                    disabled={isMain}
-                    onChange={() => toggleOfficer(id)}
-                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                  />
-                  <label htmlFor={`team-${id}`} className={`flex-1 ${isMain ? 'font-medium' : 'cursor-pointer'}`}>
-                    {personName(u)}
-                    {u.role_label && <span className="font-normal text-slate-400">{` (${u.role_label})`}</span>}
-                  </label>
-                  {isMain ? (
-                    <span className="inline-flex items-center rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
-                      Main · GHL
-                    </span>
-                  ) : u.ghl_user_id ? (
-                    <button
-                      type="button"
-                      onClick={() => makeMain(id)}
-                      className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-500 hover:border-indigo-300 hover:text-indigo-700"
-                    >
-                      Make main
-                    </button>
-                  ) : (
-                    <span className="text-[11px] text-slate-300" title="Not linked to a GHL user">No GHL user</span>
-                  )}
-                </div>
-              )
-            })}
-            {officers.length === 0 && <p className="text-xs text-slate-400">Loading team members…</p>}
-          </div>
-        </fieldset>
-      ) : (
-        <p className="text-xs text-slate-500">
-          Team:{' '}
-          <span className="font-medium text-slate-700">{officersLabel(original.loan_officers)}</span>
-          {original.main_officer && <> &middot; main: <span className="font-medium text-slate-700">{personLabel(original.main_officer)}</span></>}
-          {' '}&middot; only admins can reassign.
+      {/* Only admins change the team (the API refuses others): everyone else sees it disabled */}
+      <fieldset disabled={!canReassign} className="min-w-0 rounded-lg border border-slate-200 p-4">
+        <legend className="px-1 text-xs font-semibold text-slate-500">
+          Team ({form.loan_officers.length})
+        </legend>
+        <p className="mb-3 text-xs text-slate-500">
+          {canReassign
+            ? 'The main member is the assigned user in GHL. Only members with a GHL user can be main; to remove the main member, make someone else main first.'
+            : 'Only admins can change the team.'}
         </p>
+        <TeamPicker
+          selected={form.loan_officers}
+          main={form.main_officer}
+          people={people}
+          onToggle={toggleOfficer}
+          onMakeMain={makeMain}
+          onSeen={rememberPeople}
+        />
+      </fieldset>
+      </fieldset>
+
+      {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+
+      {readOnly ? (
+        <p className="mt-4 flex items-center gap-1.5 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+          <Eye className="h-4 w-4 text-slate-400" />
+          You have view-only access to this loan.
+        </p>
+      ) : (
+        <div className="mt-4 flex items-center justify-end gap-2 pt-2">
+          {dirty && <span className="mr-auto text-xs text-slate-500">Unsaved changes</span>}
+          <button
+            type="button"
+            onClick={handleCancel}
+            disabled={!dirty}
+            className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={!dirty}
+            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+          >
+            Review Changes
+          </button>
+        </div>
       )}
-
-      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-
-      <div className="flex justify-end gap-2 pt-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-60"
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-        >
-          Review Changes
-        </button>
-      </div>
     </form>
   )
 }
 
 const panelTabs = [
   { id: 'details', label: 'Details' },
-  { id: 'documents', label: 'Documents' },
-  { id: 'draws', label: 'Draws' },
+  { id: 'documents', label: 'Documents', countLabel: 'need action' },
+  { id: 'draws', label: 'Draws', countLabel: 'waiting on staff' },
 ]
 
-function LoanPanel({ loan, stages, mode, canReassign, onModeChange, onClose, onSaved, initialTab = 'details' }) {
-  const [saving, setSaving] = useState(false)
-  const [tab, setTab] = useState(initialTab)
-  const close = () => !saving && onClose()
+// Quiet text buttons for the modal's header actions
+const headerButton =
+  'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-100'
 
-  useEffect(() => {
-    const onKeyDown = (e) => e.key === 'Escape' && !saving && onClose()
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onClose, saving])
+// Draws waiting on staff, from the loan page call
+const drawsNeedingAction = (draws) => (draws ?? []).filter((d) => staffActionStatuses.includes(d.status)).length
+// Document requests not yet complete, from the loan page call
+const requestsNeedingAction = (requests) => (requests ?? []).filter((r) => r.status !== 'uploaded').length
 
+// The outline of the modal while the loan loads
+function PanelSkeleton() {
+  const bar = 'animate-pulse rounded bg-slate-100'
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={close}>
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label={loan.name || loanNumber(loan)}
-        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200 p-5 sm:p-6">
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold text-slate-900">
-              {mode === 'edit' ? 'Edit ' : ''}
-              {loan.name || loanNumber(loan)}
-            </h2>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-              <StatusBadge loan={loan} />
-              <span className="font-medium tabular-nums text-slate-600">{loanNumber(loan)}</span>
-            </div>
+    <div aria-hidden="true" className="space-y-5 p-5 sm:p-6">
+      <div className={`${bar} h-5 w-1/2`} />
+      <div className="flex gap-2">
+        <div className={`${bar} h-5 w-24 rounded-full`} />
+        <div className={`${bar} h-5 w-20`} />
+      </div>
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="space-y-1.5">
+            <div className={`${bar} h-3 w-16`} />
+            <div className={`${bar} h-4 w-24`} />
           </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <Link
-              to={`/admin/loans/${loan.id}${tab === 'details' ? '' : `#${tab}`}`}
-              onClick={() => !saving && onClose()}
-              className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              Full page
-            </Link>
-            {mode === 'view' && tab === 'details' && loan.read_only && (
-              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
-                Read-only
-              </span>
-            )}
-            {mode === 'view' && tab === 'details' && !loan.read_only && (
-              <button
-                type="button"
-                onClick={() => onModeChange('edit')}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                Edit
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={close}
-              aria-label="Close"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-
-        {mode === 'view' && (
-          <div role="tablist" className="flex gap-1 border-b border-slate-200 px-5 sm:px-6">
-            {panelTabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.id}
-                onClick={() => setTab(t.id)}
-                className={`-mb-px border-b-2 px-3 py-2.5 text-sm font-semibold ${
-                  tab === t.id
-                    ? 'border-emerald-600 text-emerald-700'
-                    : 'border-transparent text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
-          {mode === 'view' && tab === 'documents' ? (
-            <LoanDocuments loanId={loan.id} readOnly={Boolean(loan.read_only)} />
-          ) : mode === 'view' && tab === 'draws' ? (
-            <LoanDraws loanId={loan.id} readOnly={Boolean(loan.read_only)} />
-          ) : mode === 'edit' ? (
-            <EditLoanForm
-              loan={loan}
-              stages={stages}
-              canReassign={canReassign}
-              onCancel={() => onModeChange('view')}
-              onSavingChange={setSaving}
-              onSaved={(saved) => {
-                onSaved(saved)
-                onModeChange('view')
-              }}
-            />
-          ) : (
-            <LoanDetails loan={loan} />
-          )}
-        </div>
-      </aside>
+        ))}
+      </div>
+      <div className="space-y-3 border-t border-slate-100 pt-5">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className={`${bar} h-4 w-full`} />
+        ))}
+      </div>
     </div>
   )
 }
 
-// The loan panel for one loan by id, for pages outside this list (e.g. a loan's chat on Messages);
-// initialTab: 'details', 'documents' or 'draws'
-export function LoanModal({ loanId, onClose, initialTab }) {
+/**
+ * One loan in a modal, opened by id from the loan list or elsewhere (e.g. a loan's chat on
+ * Messages). It loads from the loan page call, so it shows what the full page shows.
+ * The Details tab is the loan's form, always open (view-only access shows it disabled).
+ * initialTab: 'details', 'documents' or 'draws'.
+ * onSaved(loan): told about a saved edit, e.g. to update a list row.
+ * showChat: offer the Loan chat button (off where the chat is already open).
+ */
+export function LoanModal({ loanId, onClose, initialTab = 'details', onSaved, showChat = true }) {
   const [loan, setLoan] = useState(null)
+  const [page, setPage] = useState(null)
   const [error, setError] = useState('')
-  const [mode, setMode] = useState('view')
-  const [stages, setStages] = useState([])
+  const [accessDenied, setAccessDenied] = useState(false)
+  const [tab, setTab] = useState(initialTab)
+  const [saving, setSaving] = useState(false)
+  // The Details form has changes that aren't saved yet
+  const [dirty, setDirty] = useState(false)
+  // Bumped to start the form again from the saved values (after its changes are discarded)
+  const [formReset, setFormReset] = useState(0)
+  const [saved, showSaved] = useSavedNotice()
+  const [counts, setCounts] = useState({ documents: 0, draws: 0 })
+  const [chatError, setChatError] = useState('')
   const { user } = useAuth()
+  const navigate = useNavigate()
+  const dialogRef = useRef(null)
 
   useEffect(() => {
     let cancelled = false
-    fetchLoan(loanId)
-      .then((data) => !cancelled && setLoan(data))
-      .catch((err) => !cancelled && setError(errorMessage(err)))
-    fetchLoanStages()
-      .then((data) => !cancelled && setStages(Array.isArray(data) ? data : []))
-      .catch(() => !cancelled && setStages([]))
+    fetchLoanPage(loanId)
+      .then((data) => {
+        if (cancelled) return
+        setLoan(data.loan)
+        setPage({
+          stages: Array.isArray(data.stages) ? data.stages : [],
+          draws: { draws: data.draws, summary: data.draw_summary },
+          documents: { requests: data.document_requests, documents: data.documents, types: data.document_types },
+        })
+        setCounts({ documents: requestsNeedingAction(data.document_requests), draws: drawsNeedingAction(data.draws) })
+      })
+      .catch((err) => {
+        if (cancelled) return
+        if (err.status === 403 && err.data?.code === 'loan_access_required') setAccessDenied(true)
+        else setError(errorMessage(err))
+      })
     return () => {
       cancelled = true
     }
   }, [loanId])
 
-  if (!loan) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={onClose}>
-        <div className="rounded-2xl bg-white px-6 py-5 text-sm shadow-xl" onClick={(e) => e.stopPropagation()}>
-          {error ? (
-            <div className="flex items-center gap-3">
-              <span className="text-red-600">{error}</span>
-              <button type="button" onClick={onClose} className="font-semibold text-slate-600 hover:underline">
-                Close
-              </button>
-            </div>
-          ) : (
-            <span className="text-slate-500">Loading loan…</span>
-          )}
-        </div>
-      </div>
-    )
+  const readOnly = Boolean(loan?.read_only)
+
+  // Leaving throws away unsaved changes, so ask first; never while a save is running
+  const mayLeave = () => !saving && (!dirty || confirmDiscard())
+
+  function handleSaved(updated) {
+    setLoan(updated)
+    setDirty(false)
+    onSaved?.(updated)
+    showSaved()
   }
 
+  function requestClose() {
+    if (mayLeave()) onClose()
+  }
+
+  // The form stays mounted while another tab shows, so its changes would wait unseen: ask first
+  function selectTab(id) {
+    if (id === tab) return
+    if (tab === 'details' && dirty && !confirmDiscard()) return
+    if (tab === 'details' && dirty) setFormReset((n) => n + 1)
+    setTab(id)
+  }
+
+  useDialog(dialogRef, requestClose)
+
+  // The tabs keep their counts current as staff work through the requests and draws
+  const setDocumentCount = useCallback((n) => setCounts((c) => (c.documents === n ? c : { ...c, documents: n })), [])
+  const setDrawCount = useCallback((n) => setCounts((c) => (c.draws === n ? c : { ...c, draws: n })), [])
+
+  async function openChat() {
+    if (!mayLeave()) return
+    setChatError('')
+    try {
+      const chat = await fetchLoanChat(loan.id)
+      navigate(`/admin/notes?chat=${chat.id}`)
+      onClose()
+    } catch (err) {
+      setChatError(errorMessage(err))
+    }
+  }
+
+  const title = loan ? loan.name || loanNumber(loan) : 'Loan'
+  const borrower = loan?.borrower
+  const facts = loan
+    ? [
+        ['Loan amount', money(loan.loan_amount)],
+        ['Borrower', personName(borrower) || '—'],
+        ['Expected close', formatDate(loan.expected_close_date) || '—'],
+        ['Holdback', money(loan.holdback_amount)],
+      ]
+    : []
+
+  const closeButton = (
+    <button
+      type="button"
+      onClick={requestClose}
+      aria-label="Close"
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100"
+    >
+      <X className="h-4 w-4" />
+    </button>
+  )
+
   return (
-    <LoanPanel
-      loan={loan}
-      stages={stages}
-      mode={mode}
-      canReassign={user?.role === 'admin'}
-      onModeChange={setMode}
-      onClose={onClose}
-      onSaved={setLoan}
-      initialTab={initialTab}
-    />
+    // Full screen on phones, a centered panel from sm up
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-slate-900/60 sm:items-center sm:p-4" onClick={requestClose}>
+      <aside
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        aria-busy={!loan && !error && !accessDenied}
+        className="flex h-full w-full flex-col overflow-hidden bg-white shadow-xl outline-none sm:h-auto sm:max-h-[90vh] sm:max-w-3xl sm:rounded-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {!loan ? (
+          error || accessDenied ? (
+            <div className="flex items-start justify-between gap-3 p-5 text-sm sm:p-6">
+              {accessDenied ? (
+                <div>
+                  <p className="font-semibold text-slate-900">You&apos;re not on this loan&apos;s team.</p>
+                  <Link to={`/admin/loans/${loanId}`} onClick={onClose} className="mt-1 inline-block font-semibold text-emerald-700 hover:underline">
+                    Request access
+                  </Link>
+                </div>
+              ) : (
+                <p className="text-red-600">{error}</p>
+              )}
+              {closeButton}
+            </div>
+          ) : (
+            <div className="relative">
+              <div className="absolute right-4 top-4">{closeButton}</div>
+              <PanelSkeleton />
+              <span className="sr-only">Loading loan…</span>
+            </div>
+          )
+        ) : (
+          <>
+            <div className="border-b border-slate-200 p-5 sm:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <StatusBadge loan={loan} />
+                    <span className="inline-flex items-center font-medium tabular-nums text-slate-600">
+                      {loanNumber(loan)}
+                      <CopyButton value={loanNumber(loan)} label="loan number" />
+                    </span>
+                    {readOnly && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-700">
+                        <Eye className="h-3 w-3" />
+                        Read-only
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {closeButton}
+              </div>
+
+              <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+                {facts.map(([label, value]) => (
+                  <div key={label} className="min-w-0">
+                    <dt className="text-xs text-slate-400">{label}</dt>
+                    <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-slate-900" title={value}>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <div className="-ml-2.5 mt-4 flex flex-wrap items-center gap-1">
+                {borrower?.email && (
+                  <span className="mr-1 flex min-w-0 items-center gap-0.5 border-r border-slate-200 pl-2.5 pr-2 text-sm">
+                    <span className="min-w-0 break-all font-medium text-slate-700">{borrower.email}</span>
+                    <CopyButton value={borrower.email} label="borrower email" />
+                  </span>
+                )}
+                {showChat && (
+                  <button type="button" onClick={openChat} className={headerButton}>
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    Loan chat
+                  </button>
+                )}
+                <Link
+                  to={`/admin/loans/${loan.id}${tab === 'details' ? '' : `#${tab}`}`}
+                  onClick={(e) => {
+                    if (!mayLeave()) e.preventDefault()
+                    else onClose()
+                  }}
+                  className={headerButton}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Full page
+                </Link>
+              </div>
+              {chatError && <p className="mt-3 text-sm text-red-600">{chatError}</p>}
+              {saved && <SavedNotice className="mt-3" />}
+            </div>
+
+            <div role="tablist" aria-label="Loan sections" className="flex gap-1 overflow-x-auto border-b border-slate-200 px-5 sm:px-6">
+                {panelTabs.map((t) => (
+                  <button
+                    key={t.id}
+                    id={`loan-tab-${t.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === t.id}
+                    aria-controls={`loan-tabpanel-${t.id}`}
+                    onClick={() => selectTab(t.id)}
+                    className={`-mb-px flex shrink-0 items-center border-b-2 px-3 py-2.5 text-sm font-semibold ${
+                      tab === t.id
+                        ? 'border-emerald-600 text-emerald-700'
+                        : 'border-transparent text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    {t.label}
+                    {counts[t.id] > 0 && (
+                      <span
+                        title={`${counts[t.id]} ${t.countLabel}`}
+                        className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-amber-800"
+                      >
+                        {counts[t.id]}
+                        <span className="sr-only"> {t.countLabel}</span>
+                      </span>
+                    )}
+                  </button>
+                ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+              {/* The tabs stay mounted, so switching keeps their state (filters, open rows, fresh data) */}
+              <div id="loan-tabpanel-details" role="tabpanel" aria-labelledby="loan-tab-details" hidden={tab !== 'details'} className="space-y-6">
+                <EditLoanForm
+                  key={`${loanFormKey(loan)}-${formReset}`}
+                  loan={loan}
+                  stages={page.stages}
+                  canReassign={user?.role === 'admin'}
+                  readOnly={readOnly}
+                  onSavingChange={setSaving}
+                  onDirtyChange={setDirty}
+                  onSaved={handleSaved}
+                />
+                <section>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Borrower</h3>
+                  <BorrowerRow loan={loan} readOnly={readOnly} />
+                </section>
+                <p className="text-xs text-slate-500">
+                  {[
+                    loan.created_at && `Created ${formatDate(loan.created_at)}`,
+                    loan.synced_at && `Synced from GHL ${timeAgo(loan.synced_at).toLowerCase()}`,
+                  ].filter(Boolean).join(' · ')}
+                  {(loan.created_at || loan.synced_at) && ' · '}
+                  Address, application answers and other GHL fields are on the{' '}
+                  <Link
+                    to={`/admin/loans/${loan.id}#details`}
+                    onClick={(e) => {
+                      if (!mayLeave()) e.preventDefault()
+                      else onClose()
+                    }}
+                    className="font-semibold text-emerald-700 hover:underline"
+                  >
+                    full loan page
+                  </Link>
+                  .
+                </p>
+              </div>
+              <div id="loan-tabpanel-documents" role="tabpanel" aria-labelledby="loan-tab-documents" hidden={tab !== 'documents'}>
+                <LoanDocuments loanId={loan.id} initial={page.documents} readOnly={readOnly} onOpenCountChange={setDocumentCount} />
+              </div>
+              <div id="loan-tabpanel-draws" role="tabpanel" aria-labelledby="loan-tab-draws" hidden={tab !== 'draws'}>
+                <LoanDraws loanId={loan.id} initial={page.draws} readOnly={readOnly} onActionCountChange={setDrawCount} />
+              </div>
+            </div>
+          </>
+        )}
+      </aside>
+    </div>
   )
 }
 
@@ -698,8 +790,8 @@ export default function LoansSection() {
   const [staff, setStaff] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [selectedId, setSelectedId] = useState(null)
-  const [panelMode, setPanelMode] = useState('view')
+  // The loan whose pencil was clicked, edited in the loan modal
+  const [editingId, setEditingId] = useState(null)
   // The Request access search, for staff who only see their own loans
   const [requestingAccess, setRequestingAccess] = useState(false)
   const [stages, setStages] = useState([])
@@ -708,16 +800,11 @@ export default function LoansSection() {
   const canReassign = user?.role === 'admin'
 
   const pageCount = Math.max(1, Math.ceil(count / PAGE_SIZE))
-  const selectedLoan = loans.find((l) => l.id === selectedId)
 
-  // Rows open the loan's page; the pencil edits in the quick panel
+  // Rows open the loan's page; the pencil edits in the loan modal
   function openLoan(loan, mode = 'view') {
-    if (mode === 'view') {
-      navigate(`/admin/loans/${loan.id}`)
-      return
-    }
-    setSelectedId(loan.id)
-    setPanelMode(mode)
+    if (mode === 'view') navigate(`/admin/loans/${loan.id}`)
+    else setEditingId(loan.id)
   }
 
   // A loan's status is a stage of the loan pipeline; used by the status filter and the edit form
@@ -967,14 +1054,10 @@ export default function LoansSection() {
         </div>
       )}
 
-      {selectedLoan && (
-        <LoanPanel
-          loan={selectedLoan}
-          stages={stages}
-          mode={panelMode}
-          canReassign={canReassign}
-          onModeChange={setPanelMode}
-          onClose={() => setSelectedId(null)}
+      {editingId != null && (
+        <LoanModal
+          loanId={editingId}
+          onClose={() => setEditingId(null)}
           onSaved={(saved) => setLoans((list) => list.map((l) => (l.id === saved.id ? saved : l)))}
         />
       )}

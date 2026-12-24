@@ -599,7 +599,8 @@ const withoutRequest = (files) => (files ?? []).filter((f) => !f.request)
 // initial ({ requests, documents, types }, from the loan page's single call) skips the first fetch;
 // changes reload from the documents endpoints.
 // readOnly: the viewer was granted read-only access to the loan, so no requesting or uploading
-export default function LoanDocuments({ loanId, initial, readOnly = false }) {
+// onOpenCountChange(n): told how many requests still need action, e.g. for a count on a tab
+export default function LoanDocuments({ loanId, initial, readOnly = false, onOpenCountChange }) {
   const [requests, setRequests] = useState(initial?.requests ?? [])
   const [otherFiles, setOtherFiles] = useState(() => withoutRequest(initial?.documents))
   const [types, setTypes] = useState(initial?.types ?? [])
@@ -641,6 +642,9 @@ export default function LoanDocuments({ loanId, initial, readOnly = false }) {
 
   const open = requests.filter((r) => r.status !== 'uploaded').length
   const done = requests.length - open
+  useEffect(() => {
+    if (!loading) onOpenCountChange?.(open)
+  }, [open, loading, onOpenCountChange])
   const filter = requestFilters.find((f) => f.id === (filterChoice ?? (open > 0 ? 'outstanding' : 'all')))
   const search = query.trim().toLowerCase()
   const matchesSearch = (name) => !search || name?.toLowerCase().includes(search)
