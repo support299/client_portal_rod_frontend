@@ -1,7 +1,7 @@
 // What the loan page and the loan modal both show about a loan: its details synced from GHL and
 // the people on it. Both read the loan from the loan page call (LoanDetailSerializer).
 import { useEffect, useState } from 'react'
-import { Check, Copy, Mail, Phone } from 'lucide-react'
+import { Check, ChevronDown, Copy, Mail, Phone } from 'lucide-react'
 import { inviteBorrower } from '../../api/admin'
 import { errorMessage } from '../../utils/errors'
 import { customFieldValue, formatDate } from '../../utils/format'
@@ -63,89 +63,83 @@ function CustomFieldRows({ fields }) {
   ))
 }
 
-// Everything synced from GHL about the loan's contact and opportunity, for the full loan page
+// What GHL holds about the loan that the rest of the full loan page doesn't show: the address, the
+// company and the application answers. The loan form already has the stage, status, source and close
+// date, and the Borrower card has the email and phone, so the other synced fields wait behind a toggle.
 export function LoanDetails({ loan }) {
+  const [showMore, setShowMore] = useState(false)
   const contact = loan.contact_details
   const address = contact && [contact.address1, contact.city, [contact.state, contact.postal_code].filter(Boolean).join(' '), contact.country]
     .filter(Boolean)
     .join(', ')
-  const contactFields = namedFields(contact?.custom_fields)
-  const opportunityFields = namedFields(loan.custom_fields)
+  const applicationFields = [...namedFields(contact?.custom_fields), ...namedFields(loan.custom_fields)]
+  const record = [
+    loan.created_at && `Created ${formatDate(loan.created_at)}`,
+    loan.updated_at && `Updated ${formatDate(loan.updated_at, true)}`,
+    loan.synced_at && `Synced from GHL ${formatDate(loan.synced_at, true)}`,
+  ].filter(Boolean)
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+      {contact ? (
         <DetailGroup title="Contact">
-          {contact ? (
-            <>
-              <DetailRow label="Name">{contact.contact_name || [contact.first_name, contact.last_name].filter(Boolean).join(' ')}</DetailRow>
-              <DetailRow label="Company">{contact.company_name}</DetailRow>
-              <DetailRow label="Email">
-                {contact.email && (
-                  <span className="inline-flex items-center gap-1">
-                    <a href={`mailto:${contact.email}`} className="text-emerald-700 hover:underline">{contact.email}</a>
-                    <CopyButton value={contact.email} label="email" />
-                  </span>
-                )}
-              </DetailRow>
-              <DetailRow label="Phone">
-                {contact.phone && (
-                  <span className="inline-flex items-center gap-1">
-                    <a href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`} className="text-emerald-700 hover:underline">{contact.phone}</a>
-                    <CopyButton value={contact.phone} label="phone" />
-                  </span>
-                )}
-              </DetailRow>
-              <DetailRow label="Website">{contact.website}</DetailRow>
-              <DetailRow label="Address">{address}</DetailRow>
-              <DetailRow label="Type"><span className="capitalize">{contact.type}</span></DetailRow>
-              <DetailRow label="Source">{contact.source}</DetailRow>
-              <DetailRow label="Timezone">{contact.timezone}</DetailRow>
-              <DetailRow label="Do not disturb">{contact.dnd ? 'Yes' : 'No'}</DetailRow>
-              <DetailRow label="Added in GHL">{formatDate(contact.date_added, true)}</DetailRow>
-              {contact.tags?.length > 0 && (
-                <div className="flex flex-wrap justify-end gap-1.5 py-2">
-                  {contact.tags.map((tag) => (
-                    <span key={tag} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{tag}</span>
-                  ))}
-                </div>
-              )}
-            </>
-          ) : (
-            <p className="py-2 text-sm text-slate-400">No GHL contact on this opportunity.</p>
-          )}
+          <DetailRow label="Address">{address}</DetailRow>
+          <DetailRow label="Company">{contact.company_name}</DetailRow>
         </DetailGroup>
+      ) : (
+        <p className="text-sm text-slate-400">No GHL contact on this opportunity.</p>
+      )}
 
-        <DetailGroup title="Opportunity">
-          <DetailRow label="Pipeline">{loan.pipeline_name}</DetailRow>
-          <DetailRow label="Stage">{loan.stage_name}</DetailRow>
-          <DetailRow label="Status">
-            {loan.opportunity_status && <span className="capitalize">{loan.opportunity_status}</span>}
-          </DetailRow>
-          <DetailRow label="Source">{loan.source}</DetailRow>
-          <DetailRow label="Expected close">{formatDate(loan.expected_close_date)}</DetailRow>
-          <DetailRow label="Original close">{formatDate(loan.original_close_date)}</DetailRow>
-          <DetailRow label="Stage changed">{formatDate(loan.last_stage_change_at, true)}</DetailRow>
-          <DetailRow label="Status changed">{formatDate(loan.last_status_change_at, true)}</DetailRow>
-          <DetailRow label="Created in GHL">{formatDate(loan.opportunity_created_at, true)}</DetailRow>
-          <DetailRow label="Updated in GHL">{formatDate(loan.opportunity_updated_at, true)}</DetailRow>
-          <CustomFieldRows fields={opportunityFields} />
-        </DetailGroup>
-      </div>
-
-      {contactFields.length > 0 && (
+      {applicationFields.length > 0 && (
         <DetailGroup title="Application details">
           <div className="grid grid-cols-1 gap-x-6 md:grid-cols-2">
-            <CustomFieldRows fields={contactFields} />
+            <CustomFieldRows fields={applicationFields} />
           </div>
         </DetailGroup>
       )}
 
-      <DetailGroup title="Record">
-        <DetailRow label="Created">{formatDate(loan.created_at, true)}</DetailRow>
-        <DetailRow label="Last updated">{formatDate(loan.updated_at, true)}</DetailRow>
-        <DetailRow label="Last synced from GHL">{formatDate(loan.synced_at, true)}</DetailRow>
-      </DetailGroup>
+      <div className="border-t border-slate-100 pt-4">
+        <button
+          type="button"
+          onClick={() => setShowMore((v) => !v)}
+          aria-expanded={showMore}
+          className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-slate-700"
+        >
+          <ChevronDown className={`h-4 w-4 transition-transform ${showMore ? 'rotate-180' : ''}`} />
+          {showMore ? 'Hide more GHL fields' : 'More GHL fields'}
+        </button>
+        {showMore && (
+          <div className="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2">
+            {contact && (
+              <DetailGroup title="Contact in GHL">
+                <DetailRow label="Website">{contact.website}</DetailRow>
+                <DetailRow label="Type"><span className="capitalize">{contact.type}</span></DetailRow>
+                <DetailRow label="Source">{contact.source}</DetailRow>
+                <DetailRow label="Timezone">{contact.timezone}</DetailRow>
+                <DetailRow label="Do not disturb">{contact.dnd ? 'Yes' : 'No'}</DetailRow>
+                <DetailRow label="Added in GHL">{formatDate(contact.date_added, true)}</DetailRow>
+                {contact.tags?.length > 0 && (
+                  <div className="flex flex-wrap justify-end gap-1.5 py-2">
+                    {contact.tags.map((tag) => (
+                      <span key={tag} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{tag}</span>
+                    ))}
+                  </div>
+                )}
+              </DetailGroup>
+            )}
+            <DetailGroup title="Opportunity in GHL">
+              <DetailRow label="Pipeline">{loan.pipeline_name}</DetailRow>
+              <DetailRow label="Original close">{formatDate(loan.original_close_date)}</DetailRow>
+              <DetailRow label="Stage changed">{formatDate(loan.last_stage_change_at, true)}</DetailRow>
+              <DetailRow label="Status changed">{formatDate(loan.last_status_change_at, true)}</DetailRow>
+              <DetailRow label="Created in GHL">{formatDate(loan.opportunity_created_at, true)}</DetailRow>
+              <DetailRow label="Updated in GHL">{formatDate(loan.opportunity_updated_at, true)}</DetailRow>
+            </DetailGroup>
+          </div>
+        )}
+      </div>
+
+      {record.length > 0 && <p className="text-xs text-slate-400">{record.join(' · ')}</p>}
     </div>
   )
 }
@@ -288,25 +282,14 @@ export function BorrowerRow({ loan, readOnly = false }) {
   )
 }
 
-// The borrower (with the invite prompt while they can't log in) and the loan team, for the full page
-export function LoanPeople({ loan, readOnly = false }) {
-  const officers = officersOf(loan)
+// The borrower with their email and phone as text, for the full page (the loan team is in the loan form)
+export function BorrowerCard({ loan, readOnly = false }) {
+  if (!loan.borrower) return <p className="text-sm text-slate-400">No borrower linked yet.</p>
   return (
-    <div className="divide-y divide-slate-100">
-      <ContactCard person={loan.borrower} label="Borrower">
-        {loan.borrower?.has_password === false && !readOnly && (
-          <InviteBorrower loanId={loan.id} status={loan.borrower.password_status} />
-        )}
-      </ContactCard>
-      {officers.map((officer) => (
-        <ContactCard
-          key={officer.id}
-          person={officer}
-          label={officer.role_label || 'Loan team'}
-          badge={officer.is_ghl_assignee ? 'Main · GHL' : null}
-        />
-      ))}
-      {officers.length === 0 && <p className="py-3 text-sm text-slate-400">No one on the loan team yet.</p>}
-    </div>
+    <ContactCard person={loan.borrower} label="Borrower">
+      {loan.borrower.has_password === false && !readOnly && (
+        <InviteBorrower loanId={loan.id} status={loan.borrower.password_status} />
+      )}
+    </ContactCard>
   )
 }
