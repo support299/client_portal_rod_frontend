@@ -25,21 +25,39 @@ export async function fetchAllExceptions(params = {}) {
   return apiRequest(`/api/loans/exceptions/?${query}`)
 }
 
+// What still needs attention: { exceptions (pending), sync_issues (open; 0 for non-admins) }
+export async function fetchExceptionCounts() {
+  return apiRequest('/api/loans/exceptions/counts/')
+}
+
+// Tells the badges to reload their counts (see useExceptionCounts)
+export const COUNTS_CHANGED = 'exception-counts-changed'
+
+export function notifyCountsChanged() {
+  window.dispatchEvent(new Event(COUNTS_CHANGED))
+}
+
 export async function fetchExceptions(loanId) {
   return apiRequest(`/api/loans/${loanId}/exceptions/`)
 }
 
 // payload: body
 export async function createException(loanId, payload) {
-  return apiRequest(`/api/loans/${loanId}/exceptions/`, { method: 'POST', body: JSON.stringify(payload) })
+  const data = await apiRequest(`/api/loans/${loanId}/exceptions/`, { method: 'POST', body: JSON.stringify(payload) })
+  notifyCountsChanged()
+  return data
 }
 
 // payload: body and/or status; author or admin only
 export async function updateException(loanId, id, payload) {
-  return apiRequest(`/api/loans/${loanId}/exceptions/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
+  const data = await apiRequest(`/api/loans/${loanId}/exceptions/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) })
+  notifyCountsChanged()
+  return data
 }
 
 // Author or admin only; the exception is hidden
 export async function deleteException(loanId, id) {
-  return apiRequest(`/api/loans/${loanId}/exceptions/${id}/`, { method: 'DELETE' })
+  const data = await apiRequest(`/api/loans/${loanId}/exceptions/${id}/`, { method: 'DELETE' })
+  notifyCountsChanged()
+  return data
 }

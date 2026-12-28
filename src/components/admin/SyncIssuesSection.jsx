@@ -1,17 +1,84 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { Check, RefreshCw, Search } from 'lucide-react'
 import { confirmMakeBroker, makeBroker } from '../../api/admin'
+import { notifyCountsChanged } from '../../api/exceptions'
 import { confirmSwitchBroker, fetchSyncIssues, resolveSyncIssue, switchBroker } from '../../api/syncIssues'
 import { useAuth } from '../../common/auth/AuthContext'
 import { errorMessage } from '../../utils/errors'
 import { formatDate } from '../../utils/format'
+import { LoanModal } from './LoansSection'
 
 const STATUSES = [
   { value: 'open', label: 'Open' },
   { value: 'resolved', label: 'Resolved' },
   { value: 'all', label: 'All' },
 ]
+
+// An opportunity update doesn't refresh a contact we already have; only the full sync that runs
+// when GHL is connected does.
+const CONTACT_REFRESH_STEP =
+  'Ask your developer to reconnect GHL. This app only picks up a changed contact email then; the loan is created and this issue closes.'
+
+/** What an admin should do about an open issue, as steps in order. Keyed by SyncIssue.Kind. */
+function fixSteps(item) {
+  switch (item.kind) {
+    case 'no_contact':
+      return [
+        'Open this opportunity in GHL.',
+        "Add the borrower as its contact. The contact needs the borrower's email.",
+        'Save. The loan is created and this issue closes by itself, usually within a few minutes.',
+      ]
+    case 'no_contact_email':
+      return [
+        'Open this opportunity in GHL and go to its contact.',
+        "Add the borrower's email to the contact and save.",
+        CONTACT_REFRESH_STEP,
+      ]
+    case 'contact_email_conflict':
+      return [
+        "The contact's email is already used by a staff login, so it can't be a borrower too.",
+        "In GHL, change the contact's email to the borrower's own email and save.",
+        CONTACT_REFRESH_STEP,
+      ]
+    case 'broker_email_conflict':
+      return item.promotable_user
+        ? [
+            `If ${item.promotable_user.name} really is a broker, click "Make broker".`,
+            'If not, correct the broker email on the opportunity in GHL and save. This issue then closes by itself.',
+          ]
+        : [
+            'Check the broker email on the opportunity in GHL. It has to be the broker\'s own email, not a staff login.',
+            'Correct it, or clear it if there is no broker, and save. This issue then closes by itself.',
+          ]
+    case 'broker_mismatch':
+      return [
+        ...(item.broker_switch
+          ? [`If GHL is right, click "Switch broker" to move the borrower to ${item.broker_switch.new_broker_email}.`]
+          : []),
+        'If the current broker is right, correct the broker email on the opportunity in GHL and save. This issue then closes by itself.',
+      ]
+    default:
+      return []
+  }
+}
+
+function HowToFix({ item }) {
+  const steps = fixSteps(item)
+  if (item.resolved_at || steps.length === 0) return null
+  return (
+    <details className="mt-2">
+      <summary className="cursor-pointer text-xs font-semibold text-emerald-700 hover:underline">How to fix</summary>
+      <div className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+        <ol className="list-decimal space-y-1 pl-4">
+          {steps.map((step) => <li key={step}>{step}</li>)}
+        </ol>
+        <p className="mt-2 text-slate-500">
+          &ldquo;Resolve&rdquo; only closes this issue. It doesn&rsquo;t fix the problem, so the issue can come back.
+        </p>
+      </div>
+    </details>
+  )
+}
 
 /**
  * Sync issues tab: opportunities that couldn't become loans, and broker emails that couldn't be
@@ -29,6 +96,13 @@ export default function SyncIssuesSection() {
   // id of the issue being resolved
   const [resolving, setResolving] = useState(null)
   const [reload, setReload] = useState(0)
+  // id of the loan open in the modal
+  const [openLoan, setOpenLoan] = useState(null)
+
+  // reload goes up after every action that can close an issue, so the badges update too
+  useEffect(() => {
+    if (reload > 0) notifyCountsChanged()
+  }, [reload])
 
   async function resolve(item) {
     setResolving(item.id)
@@ -101,6 +175,15 @@ export default function SyncIssuesSection() {
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+      {openLoan && (
+        <LoanModal
+          key={openLoan}
+          loanId={openLoan}
+          onClose={() => setOpenLoan(null)}
+          onSaved={() => setReload((n) => n + 1)}
+        />
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
           {STATUSES.map((s) => (
@@ -162,9 +245,14 @@ export default function SyncIssuesSection() {
                   <td className="whitespace-nowrap px-3 py-3">
                     <p className="font-medium text-slate-800">{item.opportunity_name || 'Unnamed opportunity'}</p>
                     {item.loan ? (
-                      <Link to={`/admin/loans/${item.loan}`} className="text-xs text-emerald-700 hover:underline">
+                      <button
+                        type="button"
+                        onClick={() => setOpenLoan(item.loan)}
+                        title="Open loan"
+                        className="text-xs text-emerald-700 hover:underline"
+                      >
                         {item.loan_number || `Loan ${item.loan}`}
-                      </Link>
+                      </button>
                     ) : (
                       <p className="text-xs text-slate-400">No loan yet</p>
                     )}
@@ -172,6 +260,7 @@ export default function SyncIssuesSection() {
                   <td className="min-w-[16rem] max-w-xl break-words px-3 py-3">
                     <p className="font-medium text-slate-800">{item.kind_label}</p>
                     <p className="text-slate-600">{item.message}</p>
+                    <HowToFix item={item} />
                   </td>
                   <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-500">
                     <p>{formatDate(item.created_at, true)}</p>

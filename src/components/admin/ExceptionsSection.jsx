@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Mail, Search, Trash2 } from 'lucide-react'
 import { deleteException, fetchAllExceptions } from '../../api/exceptions'
 import { useAuth } from '../../common/auth/AuthContext'
 import { errorMessage } from '../../utils/errors'
 import { formatDate } from '../../utils/format'
+import CountBadge from './CountBadge'
 import { ExceptionEmailsModal } from './ExceptionEmails'
 import SyncIssuesSection from './SyncIssuesSection'
 
@@ -15,9 +16,12 @@ import SyncIssuesSection from './SyncIssuesSection'
 export default function ExceptionsSection() {
   const { user } = useAuth()
   const [params, setParams] = useSearchParams()
+  const { exceptionCounts } = useOutletContext()
   const tabs = [
-    { key: 'exceptions', label: 'Exceptions' },
-    ...(user?.role === 'admin' ? [{ key: 'sync-issues', label: 'Sync issues' }] : []),
+    { key: 'exceptions', label: 'Exceptions', count: exceptionCounts.exceptions, countLabel: 'pending' },
+    ...(user?.role === 'admin'
+      ? [{ key: 'sync-issues', label: 'Sync issues', count: exceptionCounts.syncIssues, countLabel: 'open' }]
+      : []),
   ]
   const active = tabs.find((tab) => tab.key === params.get('tab'))?.key ?? 'exceptions'
 
@@ -37,6 +41,7 @@ export default function ExceptionsSection() {
               }`}
             >
               {tab.label}
+              <CountBadge count={tab.count} label={tab.countLabel} className="ml-2" />
             </button>
           ))}
         </div>

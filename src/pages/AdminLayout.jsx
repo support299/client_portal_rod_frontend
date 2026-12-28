@@ -3,9 +3,11 @@ import { Outlet, useLocation } from 'react-router-dom'
 import AdminSidebar from '../components/admin/AdminSidebar'
 import AdminTopbar from '../components/admin/AdminTopbar'
 import { adminNavSections, adminSectionSubtitles } from '../common/constants/adminNav'
+import { useExceptionCounts } from '../hooks/useExceptionCounts'
 
 export default function AdminLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const exceptionCounts = useExceptionCounts()
   const location = useLocation()
 
   const activeSection = adminNavSections.find((s) => s.path === location.pathname)
@@ -15,7 +17,11 @@ export default function AdminLayout() {
 
   return (
     <div className="flex min-h-screen bg-slate-50">
-      <AdminSidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <AdminSidebar
+        isOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        counts={{ exceptions: exceptionCounts.exceptions + exceptionCounts.syncIssues }}
+      />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <AdminTopbar onMenuClick={() => setSidebarOpen(true)} />
@@ -30,7 +36,7 @@ export default function AdminLayout() {
                 {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
               </div>
             )}
-            <Outlet />
+            <Outlet context={{ exceptionCounts }} />
           </div>
         </main>
       </div>

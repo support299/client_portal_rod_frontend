@@ -2,8 +2,10 @@ import { NavLink } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { adminSidebarSections } from '../../common/constants/adminNav'
 import logo from '../../assets/flip-funding-logo-light.svg'
+import CountBadge from './CountBadge'
 
-function AdminSidebarContent({ onNavigate }) {
+// counts: items needing attention, keyed by section id
+function AdminSidebarContent({ onNavigate, counts = {} }) {
   return (
     <div className="flex h-full flex-col bg-slate-900">
       <div className="px-6 py-6">
@@ -28,6 +30,7 @@ function AdminSidebarContent({ onNavigate }) {
               >
                 <Icon className="h-[18px] w-[18px] shrink-0" />
                 <span className="truncate">{label}</span>
+                <CountBadge count={counts[id]} label="need attention" className="ml-auto" />
               </NavLink>
             </li>
           ))}
@@ -37,12 +40,12 @@ function AdminSidebarContent({ onNavigate }) {
   )
 }
 
-export default function AdminSidebar({ isOpen, onClose }) {
+export default function AdminSidebar({ isOpen, onClose, counts }) {
   return (
     <>
       <aside className="hidden w-64 shrink-0 lg:block">
         <div className="sticky top-0 h-screen">
-          <AdminSidebarContent />
+          <AdminSidebarContent counts={counts} />
         </div>
       </aside>
 
@@ -69,7 +72,7 @@ export default function AdminSidebar({ isOpen, onClose }) {
           >
             <X className="h-5 w-5" />
           </button>
-          <AdminSidebarContent onNavigate={onClose} />
+          <AdminSidebarContent onNavigate={onClose} counts={counts} />
         </div>
       </div>
     </>
