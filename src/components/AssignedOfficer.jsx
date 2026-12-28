@@ -1,64 +1,43 @@
-import { Mail, MessageSquare, Phone, User } from 'lucide-react'
-
-function OfficerAvatar({ avatar, name }) {
-  if (avatar) {
-    return <img src={avatar} alt="" className="h-12 w-12 rounded-full object-cover" />
-  }
-  const initial = name?.trim()?.charAt(0)?.toUpperCase()
-  return (
-    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-      {initial ? <span className="text-sm font-bold">{initial}</span> : <User className="h-5 w-5" />}
-    </div>
-  )
-}
-
 export default function AssignedOfficer({ officer = null, onMessage }) {
   const name = officer?.name ?? ''
-  const firstName = name.split(' ')[0]
+  // The name falls back to an email address, which has no first name to use
+  const firstName = name.includes('@') ? '' : name.split(' ')[0]
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+    <section>
       <h2 className="text-base font-semibold text-slate-900">Your loan officer</h2>
 
       {officer ? (
-        <>
-          <div className="mt-4 flex items-center gap-3">
-            <OfficerAvatar avatar={officer.avatar} name={name} />
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-900">{name}</p>
-              <p className="text-sm text-slate-500">Loan officer</p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onMessage}
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800"
-          >
-            <MessageSquare className="h-4 w-4" />
-            Message {firstName || 'your loan officer'}
-          </button>
-
-          <div className="mt-4 space-y-1.5 text-sm text-slate-600">
-            {officer.phone && (
-              <a href={`tel:${officer.phone}`} className="flex items-center gap-2 hover:text-emerald-700">
-                <Phone className="h-4 w-4 text-slate-400" />
-                <span className="tabular-nums">{officer.phone}</span>
+        <div className="mt-2 space-y-1 text-sm text-slate-600">
+          <p className="break-words font-medium text-slate-900">{name}</p>
+          {officer.phone && (
+            <p>
+              <a href={`tel:${officer.phone}`} className="tabular-nums hover:text-emerald-700 hover:underline">
+                {officer.phone}
               </a>
-            )}
-            {officer.email && (
-              <a href={`mailto:${officer.email}`} className="flex min-w-0 items-center gap-2 hover:text-emerald-700">
-                <Mail className="h-4 w-4 shrink-0 text-slate-400" />
-                <span className="truncate">{officer.email}</span>
+            </p>
+          )}
+          {officer.email && officer.email !== name && (
+            <p>
+              <a href={`mailto:${officer.email}`} className="break-all hover:text-emerald-700 hover:underline">
+                {officer.email}
               </a>
-            )}
-          </div>
-        </>
+            </p>
+          )}
+        </div>
       ) : (
-        <p className="mt-3 text-sm text-slate-500">
-          A loan officer will be assigned to your loan soon. You can still send your loan team a message.
+        <p className="mt-2 text-sm text-slate-600">
+          We’ll assign a loan officer to your loan soon. Until then, you can message your loan team.
         </p>
       )}
-    </div>
+
+      <button
+        type="button"
+        onClick={onMessage}
+        className="mt-4 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+      >
+        Message {officer ? firstName || 'your loan officer' : 'your loan team'}
+      </button>
+    </section>
   )
 }

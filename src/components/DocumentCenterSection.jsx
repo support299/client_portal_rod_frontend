@@ -96,7 +96,9 @@ function DownloadButton({ doc, onError }) {
   )
 }
 
-export function RequestItem({ loanId, request, userId, onChanged, onError }) {
+// `plain` (the dashboard's checklist) drops the status icon and the "Needed" badge, which the
+// checklist's own headings already say
+export function RequestItem({ loanId, request, userId, onChanged, onError, plain = false }) {
   const [busy, setBusy] = useState(false)
   const [label, classes, Icon] = requestStatus[request.status] ?? requestStatus.requested
   const needsAction = ['requested', 'needs_revision', 'rejected'].includes(request.status)
@@ -118,13 +120,15 @@ export function RequestItem({ loanId, request, userId, onChanged, onError }) {
     <li className="py-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${classes}`}>
-            <Icon className="h-4 w-4" />
-          </span>
+          {!plain && (
+            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${classes}`}>
+              <Icon className="h-4 w-4" />
+            </span>
+          )}
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-900">{request.name}</p>
+            <p className={`text-sm text-slate-900 ${plain ? 'font-medium' : 'font-semibold'}`}>{request.name}</p>
             {request.due_date && (
-              <p className={`text-xs ${overdue ? 'font-semibold text-red-600' : 'text-slate-400'}`}>
+              <p className={`text-xs ${overdue ? 'font-semibold text-red-600' : plain ? 'text-slate-500' : 'text-slate-400'}`}>
                 Due {formatDate(request.due_date)}
                 {overdue && ' (overdue)'}
               </p>
@@ -132,7 +136,9 @@ export function RequestItem({ loanId, request, userId, onChanged, onError }) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${classes}`}>{label}</span>
+          {!(plain && request.status === 'requested') && (
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${classes}`}>{label}</span>
+          )}
           {request.status !== 'uploaded' && (
             <UploadButton
               label={request.documents.length ? 'Add file' : 'Upload'}
@@ -143,17 +149,21 @@ export function RequestItem({ loanId, request, userId, onChanged, onError }) {
         </div>
       </div>
 
-      <div className="space-y-2 pl-11">
+      <div className={`space-y-2 ${plain ? '' : 'pl-11'}`}>
         {request.description && <p className="mt-2 whitespace-pre-line text-sm text-slate-600">{request.description}</p>}
 
         {request.reviewer_note && ['needs_revision', 'rejected'].includes(request.status) && (
-          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <p className={`rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ${plain ? 'mt-3' : ''}`}>
             <span className="font-semibold">From your loan team:</span> {request.reviewer_note}
           </p>
         )}
 
         {request.form_document && request.status !== 'uploaded' && (
-          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-purple-50 px-3 py-2 text-xs text-purple-800">
+          <div
+            className={`flex flex-wrap items-center gap-2 text-xs ${
+              plain ? 'mt-2 text-slate-700' : 'rounded-lg bg-purple-50 px-3 py-2 text-purple-800'
+            }`}
+          >
             <FileText className="h-3.5 w-3.5 shrink-0" />
             <span>
               Download and fill in{' '}

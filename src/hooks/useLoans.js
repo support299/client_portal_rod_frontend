@@ -3,7 +3,7 @@ import { fetchMyLoans } from '../api/loans'
 import { fetchLoanStages } from '../api/admin'
 import { fetchDocumentRequests } from '../api/documents'
 import { fetchDraws, fetchDrawSummary } from '../api/draws'
-import { FUNDED_STAGE, stageKey, stageLabel, stageNote } from '../common/constants/loanStages'
+import { FUNDED_STAGE, isPostClosing, stageKey, stageLabel, stageNote } from '../common/constants/loanStages'
 import { drawStatusLabel, money } from '../utils/draws'
 import { currency, formatDate } from '../utils/format'
 
@@ -21,7 +21,7 @@ function toDashboardLoan(loan) {
     address: name,
     loanName: name,
     statusKey: loan.status,
-    status: loan.status_label,
+    status: loan.status_label ? stageLabel(loan.status_label) : null,
     stageName: loan.status_label,
     loanAmount: amount ? currency.format(amount) : null,
     estimatedEndDate: closeDate,
@@ -101,7 +101,9 @@ function buildActivity(loan, requests, draws) {
   for (const d of draws) {
     add(d.submitted_at, `Draw #${d.number} submitted for ${money(d.amount_requested)}`)
     for (const c of d.status_changes ?? []) {
-      if (c.to_status !== 'submitted') add(c.changed_at, `Draw #${d.number}: ${drawStatusLabel(c.to_status)}`)
+      if (c.to_status === 'submitted') continue
+      const waiting = c.to_status === 'needs_info' && d.status === 'needs_info'
+      add(c.changed_at, `Draw #${d.number}: ${drawStatusLabel(c.to_status)}`, waiting)
     }
   }
 
@@ -136,6 +138,7 @@ export function useLoanDetail(loan) {
       const pipeline = buildStages(stages ?? [], loan.statusKey)
       const reqs = requests ?? []
       const officer = loan.loanOfficer
+      const drawsOpen = isPostClosing(loan.stageName)
       setDetail({
         loan,
         stageLabel: loan.stageName ? stageLabel(loan.stageName) : null,
@@ -148,6 +151,9 @@ export function useLoanDetail(loan) {
         received: reqs.filter((r) => r.status === 'uploaded'),
         draws: draws ?? [],
         drawSummary,
+        drawsOpen,
+        // The API refuses a draw before Post Closing, without a holdback, or with nothing left
+        canRequestDraw: drawsOpen && Number(drawSummary?.available ?? 0) > 0,
         assignedOfficer: officer
           ? { name: officer.full_name?.trim() || officer.email, email: officer.email, phone: officer.phone }
           : null,

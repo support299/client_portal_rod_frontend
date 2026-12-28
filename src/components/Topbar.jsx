@@ -33,7 +33,7 @@ function ClientPicker({ clients, selectedClient, onSelectClient }) {
   )
 }
 
-export default function Topbar({ onMenuClick, clients, selectedClient, onSelectClient }) {
+export default function Topbar({ onMenuClick, onOpenProfile, clients, selectedClient, onSelectClient }) {
   const { isStaff } = useAuth()
 
   return (
@@ -66,7 +66,8 @@ export default function Topbar({ onMenuClick, clients, selectedClient, onSelectC
 
         <button
           type="button"
-          aria-label="Settings"
+          onClick={onOpenProfile}
+          aria-label="Profile settings"
           className="hidden h-9 w-9 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 sm:flex"
         >
           <Settings className="h-5 w-5" />

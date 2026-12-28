@@ -1,108 +1,128 @@
-import { Check } from 'lucide-react'
-import { daysUntil } from './NextStep'
-import { money } from '../utils/draws'
+import { useState } from 'react'
+import { Check, ChevronDown } from 'lucide-react'
+
+// Days from today to a YYYY-MM-DD date, or null when there's no date
+function daysUntil(date) {
+  if (!date) return null
+  const target = new Date(`${date}T00:00:00`)
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return Math.round((target - today) / 86_400_000)
+}
 
 function StageIcon({ state, number }) {
   if (state === 'complete') {
     return (
-      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-white">
+      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-700 text-white">
         <Check className="h-4 w-4" />
       </div>
     )
   }
-  if (state === 'current') {
-    return (
-      <div className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-emerald-600 bg-white text-xs font-bold text-emerald-700 ring-4 ring-emerald-50">
-        {number}
-      </div>
-    )
-  }
   return (
-    <div className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-slate-200 bg-white text-xs font-semibold text-slate-400">
+    <div
+      className={`flex h-8 w-8 items-center justify-center rounded-full border-2 bg-white text-xs font-semibold ${
+        state === 'current' ? 'border-emerald-700 text-emerald-800' : 'border-slate-200 text-slate-500'
+      }`}
+    >
       {number}
     </div>
   )
 }
 
-function Fact({ label, value }) {
+function closingNote(days) {
+  if (days == null || days < 0) return null
+  if (days === 0) return 'today'
+  return days === 1 ? 'tomorrow' : `in ${days} days`
+}
+
+// The top of the dashboard: which property this is, with the loan's number, amount and closing date
+export function LoanHeader({ detail }) {
+  const { loan, funded } = detail
+  const note = funded ? null : closingNote(daysUntil(loan.raw?.expected_close_date))
+  const facts = [
+    loan.loanNumber && loan.loanNumber !== loan.loanName && `Loan ${loan.loanNumber}`,
+    loan.loanAmount,
+    loan.closingDate && `${funded ? 'Closing date' : 'Target closing'} ${loan.closingDate}${note ? ` (${note})` : ''}`,
+  ].filter(Boolean)
+
   return (
-    <div>
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className="text-lg font-bold tabular-nums text-slate-900">{value ?? '—'}</p>
-    </div>
+    <header>
+      <h1 className="break-words text-2xl font-bold text-slate-900 sm:text-3xl">{loan.loanName}</h1>
+      <p className="mt-2 text-sm tabular-nums text-slate-600">{facts.join(' · ')}</p>
+    </header>
   )
 }
 
-// The deal at a glance: what it is, its key numbers, and where it is in the pipeline
+// Where the loan is in the pipeline
 export default function StatusTracker({ detail }) {
-  const { loan, stages, stageLabel, stageNote, funded, drawSummary } = detail
-  const days = daysUntil(loan.raw?.expected_close_date)
+  const { stages, stageLabel, stageNote } = detail
+  const [showAll, setShowAll] = useState(false)
+  // From Funded on, the stage the loan is in is itself marked complete, so the loan's place is
+  // the last stage that isn't upcoming
+  const currentIndex = stages.findLastIndex((s) => s.state !== 'upcoming')
+  const next = stages[currentIndex + 1]
 
-  let third = null
-  if (funded && drawSummary?.available != null) {
-    third = <Fact label="Rehab funds available" value={money(drawSummary.available)} />
-  } else if (!funded && days != null && days >= 0) {
-    third = <Fact label="Days to closing" value={days} />
-  }
+  if (!stageLabel) return null
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{loan.loanNumber || `Loan #${loan.id}`}</p>
-          <h2 className="mt-0.5 text-xl font-bold text-slate-900">{loan.loanName}</h2>
-        </div>
-        {stageLabel && (
-          <span
-            className={`rounded-full px-3 py-1 text-xs font-semibold ${
-              funded ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-50 text-blue-700'
-            }`}
-          >
-            {stageLabel}
-          </span>
+    <section>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-lg font-semibold text-slate-900">{stageLabel}</h2>
+        {stages.length > 0 && (
+          <p className="shrink-0 text-sm tabular-nums text-slate-500">
+            Step {currentIndex + 1} of {stages.length}
+          </p>
         )}
       </div>
-
-      <div className="mt-4 flex flex-wrap gap-x-10 gap-y-3">
-        <Fact label="Loan amount" value={loan.loanAmount} />
-        <Fact label={funded ? 'Closing date' : 'Target closing'} value={loan.closingDate} />
-        {third}
-      </div>
+      {stageNote && <p className="mt-1 text-sm text-slate-600">{stageNote}</p>}
 
       {stages.length > 0 && (
-        // Eight steps don't fit a phone; scroll sideways instead of overflowing the card
-        <ol aria-label="Loan progress" className="-mx-5 mt-6 flex min-w-0 overflow-x-auto px-5 pb-1 sm:-mx-6 sm:px-6">
-          {stages.map((stage, i) => (
-            <li key={stage.key} className="flex min-w-[96px] flex-1 items-start last:flex-none">
-              <div className="flex w-[96px] flex-col items-center gap-2 text-center">
-                <StageIcon state={stage.state} number={i + 1} />
-                <span
-                  aria-current={stage.state === 'current' ? 'step' : undefined}
-                  className={`text-xs leading-tight ${
-                    stage.state === 'current'
-                      ? 'font-bold text-emerald-700'
-                      : stage.state === 'complete'
-                        ? 'font-medium text-slate-700'
-                        : 'text-slate-400'
-                  }`}
-                >
-                  {stage.label}
-                </span>
-              </div>
-              {i < stages.length - 1 && (
-                <div
-                  className={`mt-4 h-0.5 min-w-[12px] flex-1 ${stage.state === 'complete' ? 'bg-emerald-600' : 'bg-slate-200'}`}
-                />
-              )}
-            </li>
-          ))}
-        </ol>
-      )}
+        <>
+          {/* One segment per step; the step count above says the same to screen readers */}
+          <div aria-hidden="true" className="mt-4 flex gap-1">
+            {stages.map((stage, i) => (
+              <div key={stage.key} className={`h-1.5 flex-1 ${i <= currentIndex ? 'bg-emerald-700' : 'bg-slate-200'}`} />
+            ))}
+          </div>
 
-      {stageNote && (
-        <p className="mt-5 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600">
-          <span className="font-semibold text-slate-900">{stageLabel}:</span> {stageNote}
-        </p>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <p className="text-sm text-slate-500">{next && `Next: ${next.label}`}</p>
+            <button
+              type="button"
+              aria-expanded={showAll}
+              onClick={() => setShowAll((v) => !v)}
+              className="flex items-center gap-1 py-1 text-sm font-semibold text-emerald-700 hover:underline"
+            >
+              {showAll ? 'Hide steps' : 'View all steps'}
+              <ChevronDown className={`h-4 w-4 ${showAll ? 'rotate-180' : ''}`} />
+            </button>
+          </div>
+
+          {showAll && (
+            <ol aria-label="Loan progress" className="mt-4">
+              {stages.map((stage, i) => (
+                <li key={stage.key} className="relative flex items-center gap-3 pb-4 last:pb-0">
+                  {i < stages.length - 1 && (
+                    <div
+                      className={`absolute bottom-0 left-[15px] top-8 w-0.5 ${i < currentIndex ? 'bg-emerald-700' : 'bg-slate-200'}`}
+                    />
+                  )}
+                  <div className="shrink-0">
+                    <StageIcon state={stage.state} number={i + 1} />
+                  </div>
+                  <span
+                    aria-current={i === currentIndex ? 'step' : undefined}
+                    className={`text-sm ${
+                      i === currentIndex ? 'font-semibold text-slate-900' : i < currentIndex ? 'text-slate-700' : 'text-slate-500'
+                    }`}
+                  >
+                    {stage.label}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </>
       )}
     </section>
   )

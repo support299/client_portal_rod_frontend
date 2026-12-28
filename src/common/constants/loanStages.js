@@ -27,11 +27,11 @@ export const stageCopy = {
   },
   FUNDED: {
     label: 'Funded',
-    note: 'Your loan is funded. Request a draw as rehab work is completed.',
+    note: 'Your loan is funded. We’re finishing the post-closing steps.',
   },
   'POST CLOSING': {
     label: 'Post Closing',
-    note: 'Your loan has closed. Request a draw as rehab work is completed.',
+    note: 'Your loan has closed. If it includes rehab funds, you can request draws as work is completed.',
   },
 }
 
@@ -42,6 +42,11 @@ const titleCase = (name) => name.toLowerCase().replace(/\b\w/g, (c) => c.toUpper
 
 export function stageKey(name) {
   return (name || '').trim().toUpperCase()
+}
+
+// Draws can only be requested in this stage (same rule as DrawService.check_post_closing)
+export function isPostClosing(name) {
+  return stageKey(name).replace(/\s+/g, ' ').includes('POST CLOSING')
 }
 
 export function stageLabel(name) {
