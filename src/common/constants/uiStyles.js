@@ -1,20 +1,3 @@
-// Keyed by Loan.Status label, as the borrower dashboard shows it
-export const loanStatusStyles = {
-  'Application Received': 'bg-slate-100 text-slate-600',
-  Processing: 'bg-blue-100 text-blue-700',
-  Underwriting: 'bg-amber-100 text-amber-800',
-  Appraisal: 'bg-orange-100 text-orange-700',
-  'Final Approval': 'bg-cyan-100 text-cyan-700',
-  Closing: 'bg-purple-100 text-purple-700',
-  Funded: 'bg-emerald-100 text-emerald-700',
-}
-
-export const dealHealthConfig = {
-  'On Track': { classes: 'bg-emerald-100 text-emerald-700', icon: 'CircleCheck' },
-  'Needs Attention': { classes: 'bg-amber-100 text-amber-800', icon: 'AlertTriangle' },
-  'Waiting on You': { classes: 'bg-red-100 text-red-700', icon: 'UserRoundCheck' },
-}
-
 export const documentStatusStyles = {
   Uploaded: { classes: 'bg-emerald-100 text-emerald-700', icon: 'CircleCheck' },
   'Pending Review': { classes: 'bg-blue-100 text-blue-700', icon: 'Clock' },

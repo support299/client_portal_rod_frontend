@@ -55,7 +55,11 @@ export default function Dashboard() {
       clients[0] ||
       null
     : null
-  const loans = isBroker ? allLoans.filter((l) => l.raw?.borrower?.id === selectedClient?.id) : allLoans
+  const selectedClientId = selectedClient?.id
+  const loans = useMemo(
+    () => (isBroker ? allLoans.filter((l) => l.raw?.borrower?.id === selectedClientId) : allLoans),
+    [isBroker, allLoans, selectedClientId],
+  )
 
   // The loan in the URL, else the first one (also when the URL names a loan that isn't theirs)
   const selectedProperty = loans.find((l) => String(l.id) === loanParam) || loans[0] || null
@@ -115,6 +119,7 @@ export default function Dashboard() {
         onSelect={setActiveSection}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        showMyLoans={loans.length > 1}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -217,6 +222,8 @@ export default function Dashboard() {
               onChangeLoan={setSelectedProperty}
               onNavigate={setActiveSection}
               loans={loans}
+              loansLoading={loansLoading}
+              loansError={loansError}
               selectedLoan={selectedProperty}
               loanDetail={detail}
             />

@@ -2,7 +2,10 @@ import { Plus, X } from 'lucide-react'
 import { navSections } from '../common/constants/nav'
 import logo from '../assets/flip-funding-logo.png'
 
-function SidebarContent({ activeSection, onSelect }) {
+function SidebarContent({ activeSection, onSelect, showMyLoans }) {
+  // With a single loan, My Loans would only repeat the dashboard
+  const sections = navSections.filter((s) => s.id !== 'my-loans' || showMyLoans || activeSection === 'my-loans')
+
   return (
     <div className="flex h-full flex-col bg-white">
       <div className="px-6 py-6">
@@ -11,7 +14,7 @@ function SidebarContent({ activeSection, onSelect }) {
 
       <nav className="flex-1 overflow-y-auto px-3 pb-4">
         <ul className="space-y-1">
-          {navSections.map(({ id, label, icon: Icon }) => {
+          {sections.map(({ id, label, icon: Icon }) => {
             const active = id === activeSection
             return (
               <li key={id}>
@@ -47,7 +50,7 @@ function SidebarContent({ activeSection, onSelect }) {
   )
 }
 
-export default function Sidebar({ activeSection, onSelect, isOpen, onClose }) {
+export default function Sidebar({ activeSection, onSelect, isOpen, onClose, showMyLoans }) {
   const handleSelect = (id) => {
     onSelect(id)
     onClose()
@@ -58,7 +61,7 @@ export default function Sidebar({ activeSection, onSelect, isOpen, onClose }) {
       {/* Desktop sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-slate-200 lg:block">
         <div className="sticky top-0 h-screen">
-          <SidebarContent activeSection={activeSection} onSelect={handleSelect} />
+          <SidebarContent activeSection={activeSection} onSelect={handleSelect} showMyLoans={showMyLoans} />
         </div>
       </aside>
 
@@ -86,7 +89,7 @@ export default function Sidebar({ activeSection, onSelect, isOpen, onClose }) {
           >
             <X className="h-5 w-5" />
           </button>
-          <SidebarContent activeSection={activeSection} onSelect={handleSelect} />
+          <SidebarContent activeSection={activeSection} onSelect={handleSelect} showMyLoans={showMyLoans} />
         </div>
       </div>
     </>

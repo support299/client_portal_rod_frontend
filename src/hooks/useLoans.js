@@ -85,6 +85,54 @@ function buildStages(stages, currentId) {
   }
 }
 
+// For the My Loans page: each loan's step, what it's waiting on the borrower for, and its rehab
+// funds. `overview` is null while loading; `failed` means some of it couldn't be loaded.
+export function useLoansOverview(loans) {
+  const [state, setState] = useState({ overview: null, failed: false })
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    let failed = false
+    const orElse = (value) => () => {
+      failed = true
+      return value
+    }
+
+    async function loadLoan(loan, allStages) {
+      const { stages, currentIndex, funded } = buildStages(allStages, loan.statusKey)
+      const [requests, draws, summary] = await Promise.all([
+        fetchDocumentRequests(loan.id).catch(orElse([])),
+        fetchDraws(loan.id).catch(orElse([])),
+        fetchDrawSummary(loan.id).catch(orElse(null)),
+      ])
+      return {
+        loan,
+        funded,
+        step: currentIndex === -1 ? null : currentIndex + 1,
+        stepCount: stages.length,
+        needed: (requests ?? []).filter((r) => awaitingStatuses.includes(r.status)).length,
+        drawsNeedingInfo: (draws ?? []).filter((d) => d.status === 'needs_info'),
+        rehabAvailable: funded && Number(summary?.holdback ?? 0) > 0 ? summary.available : null,
+      }
+    }
+
+    async function load() {
+      const stages = (await loadStages().catch(orElse([]))) ?? []
+      const overview = await Promise.all(loans.map((loan) => loadLoan(loan, stages)))
+      if (!cancelled) setState({ overview, failed })
+    }
+
+    setState({ overview: null, failed: false })
+    load()
+    return () => {
+      cancelled = true
+    }
+  }, [loans, attempt])
+
+  return { ...state, reload: () => setAttempt((n) => n + 1) }
+}
+
 // Recent events, newest first, from the loan's document requests and draws.
 // `you` marks the ones still waiting on the borrower.
 function buildActivity(loan, requests, draws) {

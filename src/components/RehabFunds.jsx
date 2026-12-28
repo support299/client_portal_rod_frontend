@@ -1,8 +1,4 @@
-import { money } from '../utils/draws'
-import { currency } from '../utils/format'
-
-// Whole amounts without cents: $900, but $900.50
-const amount = (value) => (Number.isInteger(Number(value)) ? currency.format(Number(value)) : money(value))
+import { shortMoney } from '../utils/draws'
 
 export const drawsNeedingInfo = (detail) => detail.draws.filter((d) => d.status === 'needs_info')
 
@@ -17,7 +13,7 @@ export default function RehabFunds({ detail, onNavigate }) {
 
   const paid = Number(drawSummary?.redeemed ?? 0)
   const inProgress = Number(drawSummary?.in_progress ?? 0)
-  const used = [paid > 0 && `${amount(paid)} paid out`, inProgress > 0 && `${amount(inProgress)} in progress`].filter(Boolean)
+  const used = [paid > 0 && `${shortMoney(paid)} paid out`, inProgress > 0 && `${shortMoney(inProgress)} in progress`].filter(Boolean)
   const width = (value) => ({ width: `${Math.min(100, (value / holdback) * 100)}%` })
 
   return (
@@ -46,8 +42,8 @@ export default function RehabFunds({ detail, onNavigate }) {
         <div className={needsInfo.length ? 'mt-5 border-t border-slate-100 pt-4' : 'mt-3'}>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
             <p className="text-sm tabular-nums text-slate-600">
-              <span className="text-base font-semibold text-slate-900">{amount(drawSummary.available)}</span> available of{' '}
-              {amount(holdback)}
+              <span className="text-base font-semibold text-slate-900">{shortMoney(drawSummary.available)}</span> available of{' '}
+              {shortMoney(holdback)}
             </p>
             {canRequestDraw && needsInfo.length === 0 && (
               <button

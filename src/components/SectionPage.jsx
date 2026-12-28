@@ -1,8 +1,7 @@
-import { ArrowLeft, Construction, ChevronRight } from 'lucide-react'
+import { ArrowLeft, Construction } from 'lucide-react'
 import { useAuth } from '../common/auth/AuthContext'
 import { getSection } from '../common/constants/nav'
-import { loanStatusStyles } from '../common/constants/uiStyles'
-import DealHealthBadge from './DealHealthBadge'
+import MyLoansSection, { loansSummary } from './MyLoansSection'
 import ProfileSection from './ProfileSection'
 import DrawRequestsSection from './DrawRequestsSection'
 import ConditionsSection from './ConditionsSection'
@@ -27,59 +26,6 @@ function SectionHeader({ label, subtitle, onBack }) {
         <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{label}</h1>
         {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
       </div>
-    </div>
-  )
-}
-
-function MyLoansSection({ onSelectLoan, properties = [] }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-      <h2 className="text-base font-semibold text-slate-900">Current Loans</h2>
-
-      {properties.length === 0 ? (
-        <p className="mt-4 text-sm text-slate-500">You don&apos;t have any loans yet.</p>
-      ) : (
-        <ul className="mt-4 divide-y divide-slate-100">
-          {properties.map((loan) => (
-            <li key={loan.id}>
-              <button
-                type="button"
-                onClick={() => onSelectLoan(loan)}
-                className="flex w-full flex-col gap-4 py-4 text-left transition-colors hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between sm:rounded-lg sm:px-3"
-              >
-                <div className="flex items-center gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">{loan.address}</p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      {loan.status && (
-                        <span
-                          className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${loanStatusStyles[loan.status] ?? 'bg-slate-100 text-slate-600'}`}
-                        >
-                          {loan.status}
-                        </span>
-                      )}
-                      <DealHealthBadge health={loan.health} size="sm" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4 sm:gap-8">
-                  <div>
-                    <p className="text-xs text-slate-400">Draw Amount</p>
-                    <p className="text-sm font-medium text-slate-700">{loan.loanAmount ?? '—'}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-slate-400">Est. End Date</p>
-                    <p className="text-sm font-medium text-slate-700">{loan.estimatedEndDate ?? '—'}</p>
-                  </div>
-                </div>
-
-                <ChevronRight className="hidden h-5 w-5 shrink-0 text-slate-300 sm:block" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   )
 }
@@ -122,7 +68,6 @@ function ComingSoonSection({ label }) {
 }
 
 const sectionSubtitles = {
-  'my-loans': 'Many investors have multiple deals.',
   'deal-timeline': 'Borrowers love seeing progress.',
   'draw-requests': 'Huge time saver.',
   conditions: 'Every lender asks for conditions.',
@@ -140,19 +85,23 @@ export default function SectionPage({
   onChangeLoan,
   onNavigate,
   loans = [],
+  loansLoading = false,
+  loansError = '',
   selectedLoan = null,
   loanDetail = null,
 }) {
   const { user } = useAuth()
   const section = getSection(sectionId)
   const label = section?.label ?? 'Section'
-  const subtitle = sectionSubtitles[sectionId]
+  const subtitle = sectionId === 'my-loans' ? loansSummary(loans) : sectionSubtitles[sectionId]
   const docs = loanDetail?.documents || { documentsNeeded: [], documentsSent: [] }
 
   let content
   switch (sectionId) {
     case 'my-loans':
-      content = <MyLoansSection onSelectLoan={onSelectLoan} properties={loans} />
+      content = (
+        <MyLoansSection loans={loans} loading={loansLoading} error={loansError} onSelectLoan={onSelectLoan} />
+      )
       break
     case 'deal-timeline':
       content = <DealTimelineSection />
