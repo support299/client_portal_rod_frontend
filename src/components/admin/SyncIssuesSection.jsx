@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Check, RefreshCw, Search } from 'lucide-react'
-import { confirmMakeBroker, makeBroker } from '../../api/admin'
+import { confirmMakeBroker, createLoanFromOpportunity, makeBroker } from '../../api/admin'
 import { notifyCountsChanged } from '../../api/exceptions'
 import { confirmSwitchBroker, fetchSyncIssues, resolveSyncIssue, switchBroker } from '../../api/syncIssues'
 import { useAuth } from '../../common/auth/AuthContext'
@@ -14,10 +15,15 @@ const STATUSES = [
   { value: 'all', label: 'All' },
 ]
 
-// An opportunity update doesn't refresh a contact we already have; only the full sync that runs
-// when GHL is connected does.
-const CONTACT_REFRESH_STEP =
-  'Ask your developer to reconnect GHL. This app only picks up a changed contact email then; the loan is created and this issue closes.'
+// The Pipeline page showing just this opportunity. Loans only come from the 02 Processing pipeline.
+function pipelineLink(name) {
+  return `/admin/pipeline?${new URLSearchParams({ pipeline: '02 Processing', search: name })}`
+}
+
+// Problems with the contact's email: fixed in GHL, then converted here. Converting fetches the
+// latest contact from GHL, which an opportunity update alone doesn't do.
+const CONVERTIBLE_KINDS = ['no_contact_email', 'contact_email_conflict']
+const CONVERT_STEP = 'Come back here and click "Convert to loan". The loan is created and this issue closes.'
 
 /** What an admin should do about an open issue, as steps in order. Keyed by SyncIssue.Kind. */
 function fixSteps(item) {
@@ -32,13 +38,13 @@ function fixSteps(item) {
       return [
         'Open this opportunity in GHL and go to its contact.',
         "Add the borrower's email to the contact and save.",
-        CONTACT_REFRESH_STEP,
+        CONVERT_STEP,
       ]
     case 'contact_email_conflict':
       return [
         "The contact's email is already used by a staff login, so it can't be a borrower too.",
         "In GHL, change the contact's email to the borrower's own email and save.",
-        CONTACT_REFRESH_STEP,
+        CONVERT_STEP,
       ]
     case 'broker_email_conflict':
       return item.promotable_user
@@ -112,6 +118,23 @@ export default function SyncIssuesSection() {
       setReload((n) => n + 1)
     } catch (err) {
       setError(errorMessage(err))
+    } finally {
+      setResolving(null)
+    }
+  }
+
+  async function convert(item) {
+    const name = item.opportunity_name || 'this opportunity'
+    if (!window.confirm(`Create a loan from ${name}?\n\nThe contact's email must already be fixed in GHL. A borrower login is created for it if there isn't one.`)) return
+    setResolving(item.id)
+    setError('')
+    try {
+      const data = await createLoanFromOpportunity(item.opportunity_id)
+      setReload((n) => n + 1)
+      setOpenLoan(data.loan.id)
+    } catch (err) {
+      // This endpoint reports failures as { error: "..." }
+      setError(err.data?.error || errorMessage(err))
     } finally {
       setResolving(null)
     }
@@ -242,8 +265,18 @@ export default function SyncIssuesSection() {
             <tbody className="divide-y divide-slate-100">
               {items.map((item) => (
                 <tr key={item.id} className="align-top">
-                  <td className="whitespace-nowrap px-3 py-3">
-                    <p className="font-medium text-slate-800">{item.opportunity_name || 'Unnamed opportunity'}</p>
+                  <td className="min-w-[12rem] max-w-xs break-words px-3 py-3">
+                    {item.opportunity_name ? (
+                      <Link
+                        to={pipelineLink(item.opportunity_name)}
+                        title="View in Pipeline"
+                        className="block font-medium text-slate-800 hover:text-emerald-700 hover:underline"
+                      >
+                        {item.opportunity_name}
+                      </Link>
+                    ) : (
+                      <p className="font-medium text-slate-800">Unnamed opportunity</p>
+                    )}
                     {item.loan ? (
                       <button
                         type="button"
@@ -267,6 +300,16 @@ export default function SyncIssuesSection() {
                     {item.resolved_at && <p className="text-emerald-700">Resolved {formatDate(item.resolved_at, true)}</p>}
                   </td>
                   <td className="whitespace-nowrap px-3 py-3 text-right">
+                    {!item.resolved_at && !item.loan && CONVERTIBLE_KINDS.includes(item.kind) && (
+                      <button
+                        type="button"
+                        disabled={resolving === item.id}
+                        onClick={() => convert(item)}
+                        className="mr-1 inline-flex items-center rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                      >
+                        {resolving === item.id ? 'Working…' : 'Convert to loan'}
+                      </button>
+                    )}
                     {item.promotable_user && (
                       <button
                         type="button"

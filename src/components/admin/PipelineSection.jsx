@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Mail, Pencil, Phone, Search, X } from 'lucide-react'
 import {
   createLoanFromOpportunity,
@@ -546,13 +547,23 @@ function OpportunityCard({ opportunity, onOpen }) {
   )
 }
 
+// The pipeline whose name contains `name` (e.g. "02 Processing"), else the first one
+function initialPipeline(pipelines, name) {
+  const wanted = name?.trim().toLowerCase()
+  return (wanted && pipelines.find((p) => p.name?.toLowerCase().includes(wanted))) || pipelines[0]
+}
+
+// Link to this page with the filters filled in: ?pipeline= (part of its name) and ?search=.
+// They only set the starting filters; changing a filter doesn't update the URL.
 export default function PipelineSection() {
+  const [params] = useSearchParams()
+  const [linkedPipeline] = useState(() => params.get('pipeline'))
   const [pipelines, setPipelines] = useState([])
   const [statuses, setStatuses] = useState([])
   const [pipelineId, setPipelineId] = useState('')
   const [status, setStatus] = useState('')
-  const [query, setQuery] = useState('')
-  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState(() => params.get('search') ?? '')
+  const [search, setSearch] = useState(() => query.trim())
   const [opportunities, setOpportunities] = useState([])
   const [loadingFilters, setLoadingFilters] = useState(true)
   const [loading, setLoading] = useState(false)
@@ -581,14 +592,14 @@ export default function PipelineSection() {
         setPipelines(data?.pipelines ?? [])
         setStatuses(data?.statuses ?? [])
         setAssignees(data?.assigned_to ?? [])
-        setPipelineId(data?.pipelines?.[0]?.id ?? '')
+        setPipelineId(initialPipeline(data?.pipelines ?? [], linkedPipeline)?.id ?? '')
       })
       .catch((err) => !cancelled && setError(err.message || 'Failed to load pipelines'))
       .finally(() => !cancelled && setLoadingFilters(false))
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [linkedPipeline])
 
   // Debounce the search box so we don't hit the API on every keystroke
   useEffect(() => {
