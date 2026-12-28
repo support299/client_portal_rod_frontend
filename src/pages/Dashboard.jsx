@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-
 import { useAuth } from '../common/auth/AuthContext'
 import { navSections } from '../common/constants/nav'
 import { useLoanDetail, useMyLoans } from '../hooks/useLoans'
+import { useUnreadMessages } from '../hooks/useUnreadMessages'
 import Sidebar from '../components/Sidebar'
 import Topbar from '../components/Topbar'
 import { LoanTabs } from '../components/DocumentCenterSection'
@@ -20,6 +21,7 @@ export default function Dashboard() {
   const { user, isBroker } = useAuth()
   const { loans: allLoans, loading: loansLoading, error: loansError, reload: reloadLoans } = useMyLoans()
 
+  const unreadMessages = useUnreadMessages()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   // The section and the selected loan live in the URL (/documents?loan=12), so back/forward,
   // refresh and shared links all work. For brokers the selected client is there too (?client=5).
@@ -120,6 +122,7 @@ export default function Dashboard() {
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         showMyLoans={loans.length > 1}
+        unreadMessages={unreadMessages}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">

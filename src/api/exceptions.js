@@ -30,11 +30,18 @@ export async function fetchExceptionCounts() {
   return apiRequest('/api/loans/exceptions/counts/')
 }
 
-// Tells the badges to reload their counts (see useExceptionCounts)
-export const COUNTS_CHANGED = 'exception-counts-changed'
+// Tells the badges to reload their counts (see useCounts)
+export const COUNTS_CHANGED = 'counts-changed'
 
 export function notifyCountsChanged() {
   window.dispatchEvent(new Event(COUNTS_CHANGED))
+}
+
+// Waits for a request that changes a count, tells the badges, and returns its data
+export async function withCountsChanged(request) {
+  const data = await request
+  notifyCountsChanged()
+  return data
 }
 
 export async function fetchExceptions(loanId) {

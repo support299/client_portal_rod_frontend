@@ -3,11 +3,16 @@ import { Outlet, useLocation } from 'react-router-dom'
 import AdminSidebar from '../components/admin/AdminSidebar'
 import AdminTopbar from '../components/admin/AdminTopbar'
 import { adminNavSections, adminSectionSubtitles } from '../common/constants/adminNav'
+import { fetchTaskCounts } from '../api/admin'
+import { useCounts } from '../hooks/useCounts'
 import { useExceptionCounts } from '../hooks/useExceptionCounts'
+import { useUnreadMessages } from '../hooks/useUnreadMessages'
 
 export default function AdminLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const exceptionCounts = useExceptionCounts()
+  const taskCounts = useCounts(fetchTaskCounts)
+  const unreadMessages = useUnreadMessages()
   const location = useLocation()
 
   const activeSection = adminNavSections.find((s) => s.path === location.pathname)
@@ -20,7 +25,12 @@ export default function AdminLayout() {
       <AdminSidebar
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
-        counts={{ exceptions: exceptionCounts.exceptions + exceptionCounts.syncIssues }}
+        counts={{
+          tasks: taskCounts.tasks,
+          accessRequests: taskCounts.access_requests,
+          exceptions: exceptionCounts.exceptions + exceptionCounts.syncIssues,
+          notes: unreadMessages,
+        }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">

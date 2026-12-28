@@ -30,7 +30,7 @@ function AdminSidebarContent({ onNavigate, counts = {} }) {
               >
                 <Icon className="h-[18px] w-[18px] shrink-0" />
                 <span className="truncate">{label}</span>
-                <CountBadge count={counts[id]} label="need attention" className="ml-auto" />
+                <CountBadge count={counts[id]} label={id === 'notes' ? 'unread' : 'need attention'} className="ml-auto" />
               </NavLink>
             </li>
           ))}

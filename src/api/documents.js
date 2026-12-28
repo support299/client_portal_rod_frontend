@@ -1,4 +1,5 @@
 import { apiRequest } from './client'
+import { withCountsChanged } from './exceptions'
 
 function queryString(params = {}) {
   return new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null))
@@ -50,14 +51,14 @@ export async function createDocumentRequest(loanId, payload) {
 }
 
 export async function updateDocumentRequest(loanId, id, payload) {
-  return apiRequest(`/api/loans/${loanId}/document-requests/${id}/`, {
+  return withCountsChanged(apiRequest(`/api/loans/${loanId}/document-requests/${id}/`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
-  })
+  }))
 }
 
 export async function deleteDocumentRequest(loanId, id) {
-  return apiRequest(`/api/loans/${loanId}/document-requests/${id}/`, { method: 'DELETE' })
+  return withCountsChanged(apiRequest(`/api/loans/${loanId}/document-requests/${id}/`, { method: 'DELETE' }))
 }
 
 // Files of one loan
@@ -73,14 +74,14 @@ export async function uploadLoanDocument(loanId, payload) {
 
 // payload: name, request, document_type, visible_to_borrower, review_status, reviewer_note
 export async function updateLoanDocument(loanId, id, payload) {
-  return apiRequest(`/api/loans/${loanId}/documents/${id}/`, {
+  return withCountsChanged(apiRequest(`/api/loans/${loanId}/documents/${id}/`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
-  })
+  }))
 }
 
 export async function deleteLoanDocument(loanId, id) {
-  return apiRequest(`/api/loans/${loanId}/documents/${id}/`, { method: 'DELETE' })
+  return withCountsChanged(apiRequest(`/api/loans/${loanId}/documents/${id}/`, { method: 'DELETE' }))
 }
 
 // download_url is a path from the API; the file needs the auth header, so it's fetched as a blob

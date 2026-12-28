@@ -1,4 +1,5 @@
 import { apiRequest } from './client'
+import { withCountsChanged } from './exceptions'
 
 // Draw requests of one loan, each with its files, status history and allowed_statuses.
 // Files are uploaded with uploadLoanDocument(loanId, { file, draw: drawId }) from ./documents.
@@ -15,7 +16,7 @@ export async function fetchDrawSummary(loanId) {
 
 // payload: amount_requested, borrower_comment
 export async function createDraw(loanId, payload) {
-  return apiRequest(`/api/loans/${loanId}/draws/`, { method: 'POST', body: JSON.stringify(payload) })
+  return withCountsChanged(apiRequest(`/api/loans/${loanId}/draws/`, { method: 'POST', body: JSON.stringify(payload) }))
 }
 
 // Borrowers: amount_requested, borrower_comment. Staff also: amount_approved, staff_note
@@ -25,10 +26,12 @@ export async function updateDraw(loanId, id, payload) {
 
 // payload: status, note, and (staff) amount_approved
 export async function changeDrawStatus(loanId, id, payload) {
-  return apiRequest(`/api/loans/${loanId}/draws/${id}/status/`, { method: 'POST', body: JSON.stringify(payload) })
+  return withCountsChanged(
+    apiRequest(`/api/loans/${loanId}/draws/${id}/status/`, { method: 'POST', body: JSON.stringify(payload) }),
+  )
 }
 
 // Admins only; the draw is hidden, its files and history stay
 export async function deleteDraw(loanId, id) {
-  return apiRequest(`/api/loans/${loanId}/draws/${id}/`, { method: 'DELETE' })
+  return withCountsChanged(apiRequest(`/api/loans/${loanId}/draws/${id}/`, { method: 'DELETE' }))
 }

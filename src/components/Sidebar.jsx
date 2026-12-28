@@ -1,8 +1,9 @@
 import { Plus, X } from 'lucide-react'
 import { navSections } from '../common/constants/nav'
 import logo from '../assets/flip-funding-logo.png'
+import CountBadge from './admin/CountBadge'
 
-function SidebarContent({ activeSection, onSelect, showMyLoans }) {
+function SidebarContent({ activeSection, onSelect, showMyLoans, unreadMessages }) {
   // With a single loan, My Loans would only repeat the dashboard
   const sections = navSections.filter((s) => s.id !== 'my-loans' || showMyLoans || activeSection === 'my-loans')
 
@@ -29,6 +30,7 @@ function SidebarContent({ activeSection, onSelect, showMyLoans }) {
                 >
                   <Icon className="h-[18px] w-[18px] shrink-0" />
                   <span className="truncate">{label}</span>
+                  {id === 'messages' && <CountBadge count={unreadMessages} label="unread" className="ml-auto" />}
                 </button>
               </li>
             )
@@ -50,19 +52,25 @@ function SidebarContent({ activeSection, onSelect, showMyLoans }) {
   )
 }
 
-export default function Sidebar({ activeSection, onSelect, isOpen, onClose, showMyLoans }) {
+export default function Sidebar({ activeSection, onSelect, isOpen, onClose, showMyLoans, unreadMessages }) {
   const handleSelect = (id) => {
     onSelect(id)
     onClose()
   }
+  const content = (
+    <SidebarContent
+      activeSection={activeSection}
+      onSelect={handleSelect}
+      showMyLoans={showMyLoans}
+      unreadMessages={unreadMessages}
+    />
+  )
 
   return (
     <>
       {/* Desktop sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-slate-200 lg:block">
-        <div className="sticky top-0 h-screen">
-          <SidebarContent activeSection={activeSection} onSelect={handleSelect} showMyLoans={showMyLoans} />
-        </div>
+        <div className="sticky top-0 h-screen">{content}</div>
       </aside>
 
       {/* Mobile / tablet off-canvas sidebar */}
@@ -89,7 +97,7 @@ export default function Sidebar({ activeSection, onSelect, isOpen, onClose, show
           >
             <X className="h-5 w-5" />
           </button>
-          <SidebarContent activeSection={activeSection} onSelect={handleSelect} showMyLoans={showMyLoans} />
+          {content}
         </div>
       </div>
     </>

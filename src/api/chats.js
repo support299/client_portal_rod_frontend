@@ -54,8 +54,22 @@ export async function requestDocumentInChat(chatId, payload) {
   })
 }
 
+// Tells the Messages badge to reload its count (see useUnreadMessages)
+export const UNREAD_CHANGED = 'unread-messages-changed'
+
+export function notifyUnreadChanged() {
+  window.dispatchEvent(new Event(UNREAD_CHANGED))
+}
+
 export async function markChatRead(chatId) {
-  return postJson(`/api/chats/${chatId}/read/`)
+  const data = await postJson(`/api/chats/${chatId}/read/`)
+  notifyUnreadChanged()
+  return data
+}
+
+// { unread }: unread messages across every chat the user can see
+export async function fetchUnreadMessageCount() {
+  return apiRequest('/api/chats/unread-count/')
 }
 
 // Returns the existing direct chat when there already is one

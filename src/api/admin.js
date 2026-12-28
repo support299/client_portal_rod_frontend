@@ -1,4 +1,5 @@
 import { apiRequest } from './client'
+import { withCountsChanged } from './exceptions'
 
 export async function fetchAllLoans() {
   return apiRequest('/api/portal/admin/loans/')
@@ -61,24 +62,29 @@ export async function fetchTasks(scope = 'mine') {
   return apiRequest(`/api/loans/tasks/?scope=${scope}`)
 }
 
+// Waiting on you, for the sidebar badges: { tasks (open in fetchTasks('mine')), access_requests (yours to decide) }
+export async function fetchTaskCounts() {
+  return apiRequest('/api/loans/tasks/counts/')
+}
+
 // Manual staff to-dos; they show up in fetchTasks as type "manual"
 export async function createStaffTask(payload) {
-  return apiRequest('/api/loans/tasks/manual/', {
+  return withCountsChanged(apiRequest('/api/loans/tasks/manual/', {
     method: 'POST',
     body: JSON.stringify(payload),
-  })
+  }))
 }
 
 // payload may include completed: true/false to mark done or reopen
 export async function updateStaffTask(id, payload) {
-  return apiRequest(`/api/loans/tasks/manual/${id}/`, {
+  return withCountsChanged(apiRequest(`/api/loans/tasks/manual/${id}/`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
-  })
+  }))
 }
 
 export async function deleteStaffTask(id) {
-  return apiRequest(`/api/loans/tasks/manual/${id}/`, { method: 'DELETE' })
+  return withCountsChanged(apiRequest(`/api/loans/tasks/manual/${id}/`, { method: 'DELETE' }))
 }
 
 // Every loan, seen or not, so staff can find one to ask access for. Rows carry has_access,
@@ -102,10 +108,10 @@ export async function createAccessRequest({ loan, level = 'read', message = '' }
 
 // decision: 'approve' | 'deny'; level overrides the requested level when approving
 export async function decideAccessRequest(id, decision, { level, note = '' } = {}) {
-  return apiRequest(`/api/loans/access-requests/${id}/decide/`, {
+  return withCountsChanged(apiRequest(`/api/loans/access-requests/${id}/decide/`, {
     method: 'POST',
     body: JSON.stringify({ decision, note, ...(level ? { level } : {}) }),
-  })
+  }))
 }
 
 // Change what an approved grant allows: 'read' or 'write'

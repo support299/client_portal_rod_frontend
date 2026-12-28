@@ -81,7 +81,7 @@ export function ExceptionEmailsModal({ onClose }) {
           <div>
             <h2 id="exception-emails-title" className="text-base font-semibold text-slate-900">Exception emails</h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              These addresses are emailed about each new exception, and every 7 days while it&rsquo;s still pending.
+              These addresses are emailed about each new exception, and every 5 days while it&rsquo;s still pending.
             </p>
           </div>
           <button

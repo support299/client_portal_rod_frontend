@@ -45,7 +45,7 @@ function NewExceptionForm({ loanId, onCreated }) {
         className={inputClass}
       />
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-slate-400">Emailed to the addresses on the Exceptions page, with a reminder every 7 days while pending.</p>
+        <p className="text-xs text-slate-400">Emailed to the addresses on the Exceptions page, with a reminder every 5 days while pending.</p>
         <button type="submit" disabled={saving || !body.trim()} className={primaryButton}>
           {saving ? 'Adding…' : 'Add exception'}
         </button>

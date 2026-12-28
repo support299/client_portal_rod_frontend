@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   Check,
@@ -610,8 +610,26 @@ function MessageItem({ message, mine, showSender, isStaff, onUploadForRequest, o
   )
 }
 
+/**
+ * The id of the first message that was unread when the chat was opened, or null.
+ * opened: { unread, until } (the unread count and the newest message's time back then), so
+ * messages arriving while the chat is open don't move the line. With more unread messages than are
+ * loaded, it's the oldest loaded one, and moves up as older ones load.
+ */
+function firstUnreadId(messages, opened, myId) {
+  let left = opened.unread
+  let first = null
+  for (let i = messages.length - 1; i >= 0 && left > 0; i -= 1) {
+    const message = messages[i]
+    if (message.sender?.id === myId || new Date(message.created_at) > new Date(opened.until)) continue
+    first = message.id
+    left -= 1
+  }
+  return first
+}
+
 function ChatThread({
-  chat, thread, me, isStaff, onBack, onLoadOlder, onSent, onChatChanged, onLeft, onShowLoan, onOpenDocuments,
+  chat,thread, me, isStaff, onBack, onLoadOlder, onSent, onChatChanged, onLeft, onShowLoan, onOpenDocuments,
 }) {
   const [draft, setDraft] = useState('')
   const [file, setFile] = useState(null)
@@ -626,9 +644,25 @@ function ChatThread({
   // Files and document requests belong to a loan, so only loan chats have them
   const isLoanChat = chat.kind === 'loan'
 
-  // Follow new messages at the bottom; loading older ones doesn't change the last id.
+  // Kept from when the chat was opened: opening it marks it read, which zeroes chat.unread_count.
+  // (This component is keyed by chat, so opening another one starts over.)
+  const [opened] = useState({ unread: chat.unread_count, until: chat.last_message_at })
+  const newFromId = firstUnreadId(thread?.messages ?? [], opened, me.id)
+  const listRef = useRef(null)
+  const newLineRef = useRef(null)
+  const openedAtId = useRef(null)
+
+  // Open at the "New messages" line if there is one, then follow new messages at the bottom;
+  // loading older ones doesn't change the last id.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: 'end' })
+    if (lastId == null) return
+    openedAtId.current ??= lastId
+    if (newLineRef.current && openedAtId.current === lastId) {
+      const list = listRef.current
+      list.scrollTop += newLineRef.current.getBoundingClientRect().top - list.getBoundingClientRect().top - 16
+    } else {
+      bottomRef.current?.scrollIntoView({ block: 'end' })
+    }
   }, [lastId, chat.id])
 
   // The document types for the request form, loaded the first time it opens
@@ -728,7 +762,7 @@ function ChatThread({
         <GroupMembers chat={chat} me={me} onChanged={onChatChanged} onLeft={onLeft} />
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         {thread?.hasMore && (
           <div className="mb-3 flex justify-center">
             <button
@@ -752,16 +786,24 @@ function ChatThread({
         ) : (
           <ul className="space-y-3">
             {thread.messages.map((message) => (
-              <MessageItem
-                key={message.id}
-                message={message}
-                mine={message.sender?.id === me.id}
-                showSender={showSender}
-                isStaff={isStaff}
-                onUploadForRequest={uploadForRequest}
-                onOpenDocuments={onOpenDocuments && (() => onOpenDocuments(chat.loan))}
-                onError={setError}
-              />
+              <Fragment key={message.id}>
+                {message.id === newFromId && (
+                  <li ref={newLineRef} className="flex items-center gap-3 py-1 text-xs font-semibold text-red-600">
+                    <span className="h-px flex-1 bg-red-200" />
+                    {opened.unread === 1 ? 'New message' : 'New messages'}
+                    <span className="h-px flex-1 bg-red-200" />
+                  </li>
+                )}
+                <MessageItem
+                  message={message}
+                  mine={message.sender?.id === me.id}
+                  showSender={showSender}
+                  isStaff={isStaff}
+                  onUploadForRequest={uploadForRequest}
+                  onOpenDocuments={onOpenDocuments && (() => onOpenDocuments(chat.loan))}
+                  onError={setError}
+                />
+              </Fragment>
             ))}
           </ul>
         )}
