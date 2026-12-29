@@ -85,8 +85,8 @@ function buildStages(stages, currentId) {
   }
 }
 
-// For the My Loans page: each loan's step, what it's waiting on the borrower for, and its rehab
-// funds. `overview` is null while loading; `failed` means some of it couldn't be loaded.
+// For the dashboard's list of loans: each loan's step, what it's waiting on the borrower for, and
+// its rehab funds. `overview` is null while loading; `failed` means some of it couldn't be loaded.
 export function useLoansOverview(loans) {
   const [state, setState] = useState({ overview: null, failed: false })
   const [attempt, setAttempt] = useState(0)
@@ -111,9 +111,11 @@ export function useLoansOverview(loans) {
         funded,
         step: currentIndex === -1 ? null : currentIndex + 1,
         stepCount: stages.length,
-        needed: (requests ?? []).filter((r) => awaitingStatuses.includes(r.status)).length,
+        stageNote: stageNote(loan.stageName),
+        needed: (requests ?? []).filter((r) => awaitingStatuses.includes(r.status)),
         drawsNeedingInfo: (draws ?? []).filter((d) => d.status === 'needs_info'),
         rehabAvailable: funded && Number(summary?.holdback ?? 0) > 0 ? summary.available : null,
+        canRequestDraw: isPostClosing(loan.stageName) && Number(summary?.available ?? 0) > 0,
       }
     }
 

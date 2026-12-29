@@ -1,7 +1,6 @@
-import { ArrowLeft, Construction } from 'lucide-react'
+import { Construction } from 'lucide-react'
 import { useAuth } from '../common/auth/AuthContext'
 import { getSection } from '../common/constants/nav'
-import MyLoansSection, { loansSummary } from './MyLoansSection'
 import ProfileSection from './ProfileSection'
 import DrawRequestsSection from './DrawRequestsSection'
 import ConditionsSection from './ConditionsSection'
@@ -11,21 +10,11 @@ import TeamSection from './TeamSection'
 import ResourceCenterSection from './ResourceCenterSection'
 import ChatPanel from './chat/ChatPanel'
 
-function SectionHeader({ label, subtitle, onBack }) {
+function SectionHeader({ label, subtitle }) {
   return (
-    <div className="mb-6 flex items-start gap-3">
-      <button
-        type="button"
-        onClick={onBack}
-        className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
-        aria-label="Back to dashboard"
-      >
-        <ArrowLeft className="h-4 w-4" />
-      </button>
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{label}</h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
-      </div>
+    <div className="mb-6">
+      <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{label}</h1>
+      {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
     </div>
   )
 }
@@ -80,29 +69,20 @@ const sectionSubtitles = {
 
 export default function SectionPage({
   sectionId,
-  onBack,
-  onSelectLoan,
   onChangeLoan,
   onNavigate,
   loans = [],
-  loansLoading = false,
-  loansError = '',
   selectedLoan = null,
   loanDetail = null,
 }) {
   const { user } = useAuth()
   const section = getSection(sectionId)
   const label = section?.label ?? 'Section'
-  const subtitle = sectionId === 'my-loans' ? loansSummary(loans) : sectionSubtitles[sectionId]
+  const subtitle = sectionSubtitles[sectionId]
   const docs = loanDetail?.documents || { documentsNeeded: [], documentsSent: [] }
 
   let content
   switch (sectionId) {
-    case 'my-loans':
-      content = (
-        <MyLoansSection loans={loans} loading={loansLoading} error={loansError} onSelectLoan={onSelectLoan} />
-      )
-      break
     case 'deal-timeline':
       content = <DealTimelineSection />
       break
@@ -163,7 +143,7 @@ export default function SectionPage({
 
   return (
     <div className="mx-auto max-w-6xl">
-      <SectionHeader label={label} subtitle={subtitle} onBack={onBack} />
+      <SectionHeader label={label} subtitle={subtitle} />
       {content}
     </div>
   )

@@ -1,104 +1,179 @@
-import { ChevronRight } from 'lucide-react'
 import { useLoansOverview } from '../hooks/useLoans'
 import { shortMoney } from '../utils/draws'
 import { currency } from '../utils/format'
 
-// The page's subtitle, e.g. "3 loans · $1,237,500 total"
-export function loansSummary(loans) {
-  if (loans.length === 0) return null
+// How many of the documents a loan still needs are named on its card
+const NAMED_DOCUMENTS = 3
+
+// e.g. "3 loans · $1,237,500 total"
+function loansSummary(loans) {
   const total = loans.reduce((sum, loan) => sum + (Number(loan.raw?.loan_amount) || 0), 0)
   return [`${loans.length} loan${loans.length === 1 ? '' : 's'}`, total > 0 && `${currency.format(total)} total`]
     .filter(Boolean)
     .join(' · ')
 }
 
-// What the loan is waiting on the borrower for
-function needsOf({ needed, drawsNeedingInfo }) {
-  return [
-    ...drawsNeedingInfo.map((d) => `Draw #${d.number} needs more information`),
-    needed > 0 && `${needed} document${needed === 1 ? '' : 's'} needed`,
-  ].filter(Boolean)
+function documentNames(needed) {
+  const names = needed.slice(0, NAMED_DOCUMENTS).map((r) => r.name)
+  const more = needed.length - names.length
+  return names.join(', ') + (more > 0 ? ` and ${more} more` : '')
 }
 
+const needsBorrower = (row) => row.needed.length > 0 || row.drawsNeedingInfo.length > 0
+
 const groups = [
-  { title: 'Needs you', match: (row) => row.needs.length > 0 },
-  { title: 'In progress', match: (row) => row.needs.length === 0 && !row.funded },
-  { title: 'Funded', match: (row) => row.needs.length === 0 && row.funded },
+  { title: 'Needs you', match: needsBorrower },
+  { title: 'In progress', match: (row) => !needsBorrower(row) && !row.funded },
+  { title: 'Funded', match: (row) => !needsBorrower(row) && row.funded },
 ]
 
-function LoanRow({ row, onSelect }) {
-  const { loan, needs, step, stepCount, funded, rehabAvailable } = row
+const buttonStyles = {
+  primary: 'bg-emerald-700 text-white hover:bg-emerald-800',
+  secondary: 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-100',
+}
+
+// One line of a card: what's going on, and the button that deals with it
+function ActionRow({ title, note, action, variant = 'primary', loanName, onClick }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-slate-100 py-3">
+      <div className="min-w-0 flex-1 basis-48 text-sm">
+        <p className={`font-medium tabular-nums ${variant === 'primary' ? 'text-amber-800' : 'text-slate-700'}`}>{title}</p>
+        {note && <p className="mt-0.5 whitespace-pre-line break-words text-slate-600">{note}</p>}
+      </div>
+      {action && (
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label={`${action}: ${loanName}`}
+          className={`shrink-0 rounded-lg px-4 py-2 text-sm font-semibold ${buttonStyles[variant]}`}
+        >
+          {action}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function LoanCard({ row, onSelect, onNavigate }) {
+  const { loan, needed, drawsNeedingInfo, step, stepCount, stageNote, funded, rehabAvailable, canRequestDraw } = row
+  const officer = loan.loanOfficer?.full_name?.trim() || loan.loanOfficer?.email
   const facts = [
+    loan.loanNumber && loan.loanNumber !== loan.loanName && `Loan ${loan.loanNumber}`,
     loan.loanAmount,
     loan.closingDate && `${funded ? 'Closing date' : 'Target closing'} ${loan.closingDate}`,
   ].filter(Boolean)
 
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onSelect(loan)}
-        className="flex w-full items-center gap-4 px-5 py-4 text-left hover:bg-slate-50 sm:px-6"
-      >
-        <span className="flex min-w-0 flex-1 flex-col gap-x-8 gap-y-2 sm:flex-row sm:justify-between">
-          <span className="min-w-0">
-            <span className="block break-words text-sm font-semibold text-slate-900">{loan.loanName}</span>
-            <span className="mt-0.5 block text-sm tabular-nums text-slate-500">
-              {[loan.status, step && `Step ${step} of ${stepCount}`].filter(Boolean).join(' · ')}
-            </span>
-          </span>
-          <span className="text-sm tabular-nums sm:shrink-0 sm:text-right">
-            <span className="block text-slate-700">{facts.join(' · ')}</span>
-            {needs.map((need) => (
-              <span key={need} className="mt-0.5 block font-medium text-amber-800">
-                {need}
-              </span>
+    <li className="rounded-lg border border-slate-200 bg-white px-5 pt-5 sm:px-6">
+      <h3 className="break-words text-lg font-semibold text-slate-900">{loan.loanName}</h3>
+      {facts.length > 0 && <p className="mt-0.5 text-sm tabular-nums text-slate-600">{facts.join(' · ')}</p>}
+
+      <div className="py-4">
+        <div className="flex items-baseline justify-between gap-3 text-sm">
+          <p className="font-medium text-slate-900">{loan.status}</p>
+          {step && (
+            <p className="shrink-0 tabular-nums text-slate-500">
+              Step {step} of {stepCount}
+            </p>
+          )}
+        </div>
+        {/* One segment per step; the step count above says the same to screen readers */}
+        {step && (
+          <div aria-hidden="true" className="mt-2 flex gap-1">
+            {Array.from({ length: stepCount }, (_, i) => (
+              <div key={i} className={`h-1.5 flex-1 ${i < step ? 'bg-emerald-700' : 'bg-slate-200'}`} />
             ))}
-            {rehabAvailable != null && (
-              <span className="mt-0.5 block text-slate-500">{shortMoney(rehabAvailable)} rehab funds available</span>
-            )}
-          </span>
-        </span>
-        <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" />
-      </button>
+          </div>
+        )}
+        {stageNote && <p className="mt-2 text-sm text-slate-600">{stageNote}</p>}
+      </div>
+
+      {drawsNeedingInfo.map((draw) => (
+        <ActionRow
+          key={draw.id}
+          title={`Draw #${draw.number} needs more information`}
+          note={draw.staff_note?.trim()}
+          action="Update draw"
+          loanName={loan.loanName}
+          onClick={() => onNavigate('draw-requests', loan.id)}
+        />
+      ))}
+      {needed.length > 0 && (
+        <ActionRow
+          title={`${needed.length} document${needed.length === 1 ? '' : 's'} needed`}
+          note={documentNames(needed)}
+          action="Upload documents"
+          loanName={loan.loanName}
+          onClick={() => onNavigate('documents', loan.id)}
+        />
+      )}
+      {rehabAvailable != null && (
+        <ActionRow
+          title={`${shortMoney(rehabAvailable)} rehab funds available`}
+          action={canRequestDraw && drawsNeedingInfo.length === 0 ? 'Request a draw' : null}
+          variant="secondary"
+          loanName={loan.loanName}
+          onClick={() => onNavigate('draw-requests', loan.id)}
+        />
+      )}
+
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-slate-100 py-3 text-sm">
+        <p className="min-w-0 break-words text-slate-500">
+          {officer ? `Loan officer: ${officer}` : 'Loan officer not assigned yet'}
+        </p>
+        <button
+          type="button"
+          onClick={() => onSelect(loan)}
+          aria-label={`View details: ${loan.loanName}`}
+          className="font-semibold text-emerald-700 hover:underline"
+        >
+          View details
+        </button>
+      </div>
     </li>
   )
 }
 
-// Every loan side by side, the ones waiting on the borrower first. Choosing one opens its dashboard.
-export default function MyLoansSection({ loans, loading, error, onSelectLoan }) {
+// The dashboard of someone with several loans: every loan in one place, the ones waiting on the
+// borrower first, each with its progress and what to do next.
+export default function MyLoansSection({ title, loans, onSelectLoan, onNavigate }) {
   const { overview, failed, reload } = useLoansOverview(loans)
 
-  if (error) return <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
-  if (loading || (loans.length > 0 && !overview)) return <p className="text-sm text-slate-500">Loading your loans…</p>
-  if (loans.length === 0) return <p className="text-sm text-slate-600">You don’t have any loans yet.</p>
-
-  const rows = overview.map((row) => ({ ...row, needs: needsOf(row) }))
-
   return (
-    <div className="space-y-8">
-      {failed && (
-        <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-          Some details couldn’t be loaded, so a loan that needs you may not say so.{' '}
-          <button type="button" onClick={reload} className="font-semibold underline">
-            Try again
-          </button>
-        </p>
+    <div>
+      <h1 className="break-words text-2xl font-bold text-slate-900 sm:text-3xl">{title}</h1>
+      <p className="mt-2 text-sm tabular-nums text-slate-600">{loansSummary(loans)}</p>
+
+      {!overview ? (
+        <p className="mt-8 text-sm text-slate-500">Loading your loans…</p>
+      ) : (
+        <div className="mt-8 space-y-8">
+          {failed && (
+            <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+              Some details couldn’t be loaded, so a loan that needs you may not say so.{' '}
+              <button type="button" onClick={reload} className="font-semibold underline">
+                Try again
+              </button>
+            </p>
+          )}
+          {groups.map((group) => {
+            const matching = overview.filter(group.match)
+            if (matching.length === 0) return null
+            return (
+              <section key={group.title}>
+                <h2 className="text-base font-semibold text-slate-900">
+                  {group.title} <span className="font-normal tabular-nums text-slate-500">({matching.length})</span>
+                </h2>
+                <ul className="mt-3 space-y-4">
+                  {matching.map((row) => (
+                    <LoanCard key={row.loan.id} row={row} onSelect={onSelectLoan} onNavigate={onNavigate} />
+                  ))}
+                </ul>
+              </section>
+            )
+          })}
+        </div>
       )}
-      {groups.map(({ title, match }) => {
-        const matching = rows.filter(match)
-        if (matching.length === 0) return null
-        return (
-          <section key={title}>
-            <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-            <ul className="mt-3 divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-white">
-              {matching.map((row) => (
-                <LoanRow key={row.loan.id} row={row} onSelect={onSelectLoan} />
-              ))}
-            </ul>
-          </section>
-        )
-      })}
     </div>
   )
 }

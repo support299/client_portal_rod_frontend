@@ -1,12 +1,13 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowLeft } from 'lucide-react'
 import { useAuth } from '../common/auth/AuthContext'
 import { navSections } from '../common/constants/nav'
 import { useLoanDetail, useMyLoans } from '../hooks/useLoans'
 import { useUnreadMessages } from '../hooks/useUnreadMessages'
 import Sidebar from '../components/Sidebar'
 import Topbar from '../components/Topbar'
-import { LoanTabs } from '../components/DocumentCenterSection'
+import MyLoansSection from '../components/MyLoansSection'
 import StatusTracker, { LoanHeader } from '../components/StatusTracker'
 import DocumentChecklist from '../components/DocumentChecklist'
 import RehabFunds, { drawsNeedingInfo } from '../components/RehabFunds'
@@ -77,9 +78,10 @@ export default function Dashboard() {
     [isBroker, selectedClient?.id],
   )
 
-  // Go to a section, keeping the selected loan (or switching to loanId)
+  // Go to a section, keeping the selected loan (or switching to loanId). The dashboard shows
+  // every loan unless given a loanId.
   const setActiveSection = useCallback(
-    (id, loanId = selectedId) => {
+    (id, loanId = id === 'dashboard' ? null : selectedId) => {
       navigate({
         pathname: id === 'dashboard' ? '/' : `/${id}`,
         search: urlSearch(loanId),
@@ -104,7 +106,16 @@ export default function Dashboard() {
     [navigate, urlSearch],
   )
 
-  const { detail, loading: detailLoading, error: detailError, reload: reloadDetail } = useLoanDetail(selectedProperty)
+  // With several loans the dashboard lists them all, until the URL names one of them
+  const showAllLoans =
+    activeSection === 'dashboard' && loans.length > 1 && !loans.some((l) => String(l.id) === loanParam)
+
+  const {
+    detail,
+    loading: detailLoading,
+    error: detailError,
+    reload: reloadDetail,
+  } = useLoanDetail(showAllLoans ? null : selectedProperty)
   // Documents to send come first, unless a draw was sent back or there are none
   const rehabFirst = detail && (drawsNeedingInfo(detail).length > 0 || detail.needed.length === 0)
 
@@ -121,7 +132,6 @@ export default function Dashboard() {
         onSelect={setActiveSection}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
-        showMyLoans={loans.length > 1}
         unreadMessages={unreadMessages}
       />
 
@@ -150,17 +160,30 @@ export default function Dashboard() {
                   </button>
                 </p>
               </div>
+            ) : showAllLoans ? (
+              <div className="mx-auto max-w-6xl">
+                <MyLoansSection
+                  title={
+                    isBroker && selectedClientId !== user?.id
+                      ? `Loans for ${selectedClient.full_name?.trim() || selectedClient.email}`
+                      : 'Your loans'
+                  }
+                  loans={loans}
+                  onSelectLoan={openLoanDashboard}
+                  onNavigate={setActiveSection}
+                />
+              </div>
             ) : hasLoans ? (
               <div className="mx-auto max-w-6xl">
                 {loans.length > 1 && (
-                  <div className="mb-6">
-                    <LoanTabs
-                      loans={loans}
-                      selectedId={selectedId}
-                      onChange={setSelectedProperty}
-                      refreshKey={detail?.requests}
-                    />
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('dashboard')}
+                    className="mb-4 flex items-center gap-1.5 py-1 text-sm font-semibold text-emerald-700 hover:underline"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    All loans
+                  </button>
                 )}
 
                 {detailError ? (
@@ -220,13 +243,9 @@ export default function Dashboard() {
           ) : (
             <SectionPage
               sectionId={activeSection}
-              onBack={() => setActiveSection('dashboard')}
-              onSelectLoan={openLoanDashboard}
               onChangeLoan={setSelectedProperty}
               onNavigate={setActiveSection}
               loans={loans}
-              loansLoading={loansLoading}
-              loansError={loansError}
               selectedLoan={selectedProperty}
               loanDetail={detail}
             />

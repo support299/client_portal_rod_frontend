@@ -1,6 +1,5 @@
 import {
   LayoutGrid,
-  Landmark,
   FileText,
   Banknote,
   MessageSquare,
@@ -12,7 +11,6 @@ import {
 
 export const navSections = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
-  { id: 'my-loans', label: 'My Loans', icon: Landmark },
   { id: 'documents', label: 'Documents', icon: FileText },
   { id: 'draw-requests', label: 'Draw Requests', icon: Banknote },
   { id: 'messages', label: 'Messages', icon: MessageSquare },

@@ -3,10 +3,7 @@ import { navSections } from '../common/constants/nav'
 import logo from '../assets/flip-funding-logo.png'
 import CountBadge from './admin/CountBadge'
 
-function SidebarContent({ activeSection, onSelect, showMyLoans, unreadMessages }) {
-  // With a single loan, My Loans would only repeat the dashboard
-  const sections = navSections.filter((s) => s.id !== 'my-loans' || showMyLoans || activeSection === 'my-loans')
-
+function SidebarContent({ activeSection, onSelect, unreadMessages }) {
   return (
     <div className="flex h-full flex-col bg-white">
       <div className="px-6 py-6">
@@ -15,7 +12,7 @@ function SidebarContent({ activeSection, onSelect, showMyLoans, unreadMessages }
 
       <nav className="flex-1 overflow-y-auto px-3 pb-4">
         <ul className="space-y-1">
-          {sections.map(({ id, label, icon: Icon }) => {
+          {navSections.map(({ id, label, icon: Icon }) => {
             const active = id === activeSection
             return (
               <li key={id}>
@@ -52,7 +49,7 @@ function SidebarContent({ activeSection, onSelect, showMyLoans, unreadMessages }
   )
 }
 
-export default function Sidebar({ activeSection, onSelect, isOpen, onClose, showMyLoans, unreadMessages }) {
+export default function Sidebar({ activeSection, onSelect, isOpen, onClose, unreadMessages }) {
   const handleSelect = (id) => {
     onSelect(id)
     onClose()
@@ -61,7 +58,6 @@ export default function Sidebar({ activeSection, onSelect, isOpen, onClose, show
     <SidebarContent
       activeSection={activeSection}
       onSelect={handleSelect}
-      showMyLoans={showMyLoans}
       unreadMessages={unreadMessages}
     />
   )
