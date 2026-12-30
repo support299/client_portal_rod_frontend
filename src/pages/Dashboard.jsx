@@ -1,12 +1,12 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
 import { useAuth } from '../common/auth/AuthContext'
 import { navSections } from '../common/constants/nav'
 import { useLoanDetail, useMyLoans } from '../hooks/useLoans'
 import { useUnreadMessages } from '../hooks/useUnreadMessages'
 import Sidebar from '../components/Sidebar'
 import Topbar from '../components/Topbar'
+import LoanSwitcher from '../components/LoanSwitcher'
 import MyLoansSection from '../components/MyLoansSection'
 import StatusTracker, { LoanHeader } from '../components/StatusTracker'
 import DocumentChecklist from '../components/DocumentChecklist'
@@ -64,8 +64,10 @@ export default function Dashboard() {
     [isBroker, allLoans, selectedClientId],
   )
 
-  // The loan in the URL, else the first one (also when the URL names a loan that isn't theirs)
-  const selectedProperty = loans.find((l) => String(l.id) === loanParam) || loans[0] || null
+  // The loan in the URL, else their only one. With several and none in the URL it's null, never a
+  // guess: the dashboard lists them all and the other sections ask which one.
+  const selectedProperty =
+    loans.find((l) => String(l.id) === loanParam) || (loans.length === 1 ? loans[0] : null)
   const selectedId = selectedProperty?.id
 
   const urlSearch = useCallback(
@@ -98,7 +100,7 @@ export default function Dashboard() {
     [navigate, urlSearch],
   )
 
-  // Switching clients starts from that client's first loan
+  // Switching clients starts with none of that client's loans chosen
   const setSelectedClient = useCallback(
     (clientId) => {
       navigate({ search: urlSearch(null, clientId) }, { replace: true })
@@ -106,16 +108,14 @@ export default function Dashboard() {
     [navigate, urlSearch],
   )
 
-  // With several loans the dashboard lists them all, until the URL names one of them
-  const showAllLoans =
-    activeSection === 'dashboard' && loans.length > 1 && !loans.some((l) => String(l.id) === loanParam)
+  const showAllLoans = activeSection === 'dashboard' && loans.length > 1 && !selectedProperty
 
   const {
     detail,
     loading: detailLoading,
     error: detailError,
     reload: reloadDetail,
-  } = useLoanDetail(showAllLoans ? null : selectedProperty)
+  } = useLoanDetail(selectedProperty)
   // Documents to send come first, unless a draw was sent back or there are none
   const rehabFirst = detail && (drawsNeedingInfo(detail).length > 0 || detail.needed.length === 0)
 
@@ -175,57 +175,51 @@ export default function Dashboard() {
               </div>
             ) : hasLoans ? (
               <div className="mx-auto max-w-6xl">
-                {loans.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection('dashboard')}
-                    className="mb-4 flex items-center gap-1.5 py-1 text-sm font-semibold text-emerald-700 hover:underline"
-                  >
-                    <ArrowLeft className="h-4 w-4" />
-                    All loans
-                  </button>
-                )}
+                <LoanHeader loan={selectedProperty} funded={detail?.funded}>
+                  <LoanSwitcher
+                    loans={loans}
+                    selectedId={selectedId}
+                    onChange={setSelectedProperty}
+                    onShowAll={() => setActiveSection('dashboard')}
+                  />
+                </LoanHeader>
 
                 {detailError ? (
-                  <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+                  <div className="mt-8 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
                     {detailError}{' '}
                     <button type="button" onClick={reloadDetail} className="font-semibold underline">
                       Try again
                     </button>
                   </div>
                 ) : detailLoading || !detail ? (
-                  <p className="text-sm text-slate-500">Loading your loan…</p>
+                  <p className="mt-8 text-sm text-slate-500">Loading your loan…</p>
                 ) : (
-                  <>
-                    <LoanHeader detail={detail} />
-
-                    <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_260px] lg:gap-14">
-                      <div className="min-w-0 space-y-8">
-                        <StatusTracker key={selectedId} detail={detail} />
-                        {(rehabFirst ? ['rehab', 'documents'] : ['documents', 'rehab']).map((part) =>
-                          part === 'rehab' ? (
-                            <RehabFunds key={part} detail={detail} onNavigate={setActiveSection} />
-                          ) : (
-                            <DocumentChecklist
-                              key={part}
-                              detail={detail}
-                              userId={user?.id}
-                              onChanged={reloadDetail}
-                              onNavigate={setActiveSection}
-                            />
-                          ),
-                        )}
-                      </div>
-
-                      <aside className="min-w-0 space-y-8">
-                        <AssignedOfficer
-                          officer={detail.assignedOfficer}
-                          onMessage={() => setActiveSection('messages')}
-                        />
-                        <RecentActivity items={detail.recentActivity} />
-                      </aside>
+                  <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_260px] lg:gap-14">
+                    <div className="min-w-0 space-y-8">
+                      <StatusTracker key={selectedId} detail={detail} />
+                      {(rehabFirst ? ['rehab', 'documents'] : ['documents', 'rehab']).map((part) =>
+                        part === 'rehab' ? (
+                          <RehabFunds key={part} detail={detail} onNavigate={setActiveSection} />
+                        ) : (
+                          <DocumentChecklist
+                            key={part}
+                            detail={detail}
+                            userId={user?.id}
+                            onChanged={reloadDetail}
+                            onNavigate={setActiveSection}
+                          />
+                        ),
+                      )}
                     </div>
-                  </>
+
+                    <aside className="min-w-0 space-y-8">
+                      <AssignedOfficer
+                        officer={detail.assignedOfficer}
+                        onMessage={() => setActiveSection('messages')}
+                      />
+                      <RecentActivity items={detail.recentActivity} />
+                    </aside>
+                  </div>
                 )}
               </div>
             ) : (

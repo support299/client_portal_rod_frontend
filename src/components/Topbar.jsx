@@ -37,7 +37,8 @@ export default function Topbar({ onMenuClick, onOpenProfile, clients, selectedCl
   const { isStaff } = useAuth()
 
   return (
-    <header className="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 lg:px-8">
+    // Stays in view while the page scrolls: above the page's own dropdowns (z-20), below modals (z-50)
+    <header className="sticky top-0 z-40 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 lg:px-8">
       <button
         type="button"
         onClick={onMenuClick}

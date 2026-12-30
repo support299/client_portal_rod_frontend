@@ -7,7 +7,6 @@ import { money } from '../utils/draws'
 import { errorMessage } from '../utils/errors'
 import { formatDate } from '../utils/format'
 import { DrawFiles, DrawHistory, DrawStatusBadge, DrawSummaryBar, FilesButton } from './DrawShared'
-import PropertySelector from './PropertySelector'
 
 const inputClass =
   'mt-1.5 w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-emerald-400 focus:outline-none'
@@ -375,7 +374,7 @@ function NotYetAvailableCard() {
   )
 }
 
-export default function DrawRequestsSection({ loans = [], selectedLoan = null, onChangeLoan }) {
+export default function DrawRequestsSection({ selectedLoan = null }) {
   const loanId = selectedLoan?.id
   const [draws, setDraws] = useState([])
   const [summary, setSummary] = useState(null)
@@ -428,8 +427,6 @@ export default function DrawRequestsSection({ loans = [], selectedLoan = null, o
 
   return (
     <div className="space-y-6">
-      {loans.length > 1 && <PropertySelector properties={loans} selected={selectedLoan} onChange={onChangeLoan} />}
-
       {error && (
         <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}{' '}

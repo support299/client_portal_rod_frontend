@@ -35,20 +35,24 @@ function closingNote(days) {
   return days === 1 ? 'tomorrow' : `in ${days} days`
 }
 
-// The top of the dashboard: which property this is, with the loan's number, amount and closing date
-export function LoanHeader({ detail }) {
-  const { loan, funded } = detail
-  const note = funded ? null : closingNote(daysUntil(loan.raw?.expected_close_date))
+// The top of the dashboard: which property this is, with the loan's number, amount and closing
+// date. `funded` is undefined until the loan's details load; `children` go on the right.
+export function LoanHeader({ loan, funded, children }) {
+  const closingAhead = funded === false
+  const note = closingAhead ? closingNote(daysUntil(loan.raw?.expected_close_date)) : null
   const facts = [
     loan.loanNumber && loan.loanNumber !== loan.loanName && `Loan ${loan.loanNumber}`,
     loan.loanAmount,
-    loan.closingDate && `${funded ? 'Closing date' : 'Target closing'} ${loan.closingDate}${note ? ` (${note})` : ''}`,
+    loan.closingDate && `${closingAhead ? 'Target closing' : 'Closing date'} ${loan.closingDate}${note ? ` (${note})` : ''}`,
   ].filter(Boolean)
 
   return (
-    <header>
-      <h1 className="break-words text-2xl font-bold text-slate-900 sm:text-3xl">{loan.loanName}</h1>
-      <p className="mt-2 text-sm tabular-nums text-slate-600">{facts.join(' · ')}</p>
+    <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0">
+        <h1 className="break-words text-2xl font-bold text-slate-900 sm:text-3xl">{loan.loanName}</h1>
+        <p className="mt-2 text-sm tabular-nums text-slate-600">{facts.join(' · ')}</p>
+      </div>
+      {children}
     </header>
   )
 }

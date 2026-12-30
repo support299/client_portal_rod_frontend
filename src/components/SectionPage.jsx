@@ -1,6 +1,7 @@
 import { Construction } from 'lucide-react'
 import { useAuth } from '../common/auth/AuthContext'
 import { getSection } from '../common/constants/nav'
+import LoanSwitcher, { LoanPicker } from './LoanSwitcher'
 import ProfileSection from './ProfileSection'
 import DrawRequestsSection from './DrawRequestsSection'
 import ConditionsSection from './ConditionsSection'
@@ -67,6 +68,9 @@ const sectionSubtitles = {
   messages: 'Chat with your loan team about each of your loans.',
 }
 
+// Sections that show one loan at a time, so they name it and offer the loan switcher
+const oneLoanSections = ['documents', 'draw-requests']
+
 export default function SectionPage({
   sectionId,
   onChangeLoan,
@@ -87,14 +91,8 @@ export default function SectionPage({
       content = <DealTimelineSection />
       break
     case 'documents':
-      content = (
-        <DocumentCenterSection
-          loans={loans}
-          selectedLoan={selectedLoan}
-          onChangeLoan={onChangeLoan}
-          userId={user?.id}
-        />
-      )
+      // Keyed by loan, so a slow response for the loan switched away from is dropped
+      content = <DocumentCenterSection key={selectedLoan?.id} selectedLoan={selectedLoan} userId={user?.id} />
       break
     case 'messages':
       content = (
@@ -110,7 +108,7 @@ export default function SectionPage({
       content = <ProfileSection />
       break
     case 'draw-requests':
-      content = <DrawRequestsSection loans={loans} selectedLoan={selectedLoan} onChangeLoan={onChangeLoan} />
+      content = <DrawRequestsSection key={selectedLoan?.id} selectedLoan={selectedLoan} />
       break
     case 'conditions':
       content = (
@@ -141,9 +139,34 @@ export default function SectionPage({
       content = <ComingSoonSection label={label} />
   }
 
+  const aboutOneLoan = oneLoanSections.includes(sectionId)
+  if (aboutOneLoan && !selectedLoan && loans.length > 1) {
+    content = (
+      <LoanPicker
+        loans={loans}
+        showDocuments={sectionId === 'documents'}
+        onChoose={(loan) => onNavigate(sectionId, loan.id)}
+      />
+    )
+  }
+
   return (
     <div className="mx-auto max-w-6xl">
       <SectionHeader label={label} subtitle={subtitle} />
+      {aboutOneLoan && selectedLoan && (
+        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <h2 className="break-words text-lg font-semibold text-slate-900">{selectedLoan.loanName}</h2>
+            {selectedLoan.status && <p className="text-sm text-slate-500">{selectedLoan.status}</p>}
+          </div>
+          <LoanSwitcher
+            loans={loans}
+            selectedId={selectedLoan.id}
+            onChange={onChangeLoan}
+            onShowAll={() => onNavigate('dashboard')}
+          />
+        </div>
+      )}
       {content}
     </div>
   )

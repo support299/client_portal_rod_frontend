@@ -85,6 +85,28 @@ function buildStages(stages, currentId) {
   }
 }
 
+// How many documents each loan is waiting on the borrower for, by loan id (null if it couldn't be
+// loaded). Refetches when refreshKey changes, keeping the old counts meanwhile.
+export function useWaitingCounts(loans, refreshKey) {
+  const [waiting, setWaiting] = useState({})
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all(
+      loans.map((loan) =>
+        fetchDocumentRequests(loan.id)
+          .then((reqs) => [loan.id, (reqs ?? []).filter((r) => awaitingStatuses.includes(r.status)).length])
+          .catch(() => [loan.id, null]),
+      ),
+    ).then((counts) => !cancelled && setWaiting(Object.fromEntries(counts)))
+    return () => {
+      cancelled = true
+    }
+  }, [loans, refreshKey])
+
+  return waiting
+}
+
 // For the dashboard's list of loans: each loan's step, what it's waiting on the borrower for, and
 // its rehab funds. `overview` is null while loading; `failed` means some of it couldn't be loaded.
 export function useLoansOverview(loans) {
